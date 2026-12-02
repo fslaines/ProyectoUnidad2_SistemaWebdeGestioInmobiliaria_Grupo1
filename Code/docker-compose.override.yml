@@ -1,0 +1,7 @@
+
+# Se aplica automáticamente en local (docker compose la combina con docker-compose.yml).
+# No se usa en la VM de producción: ahí el 5432 queda cerrado (RNF-05, tarea 3.3).
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"

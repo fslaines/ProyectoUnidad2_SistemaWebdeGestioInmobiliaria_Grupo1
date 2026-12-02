@@ -1,0 +1,39 @@
+import { invalidarPermisos } from '../auth/permisosCache.js'
+import { pool } from '../../db.js'
+import { ErrorHttp } from '../../utils/ErrorHttp.js'
+import type { ActualizarPermisosInput } from './schemas.js'
+
+const COLUMNAS_PERMISO = [
+  'propiedades', 'contratos', 'inventario', 'movimientos',
+  'informes', 'reportes', 'cierre', 'usuarios', 'catalogos',
+] as const
+
+export async function listarPermisosRol() {
+  const { rows } = await pool.query('SELECT * FROM permisos_rol ORDER BY rol')
+  return rows
+}
+
+export async function actualizarPermisosRol(rol: string, cambios: ActualizarPermisosInput) {
+  const sets: string[] = []
+  const valores: unknown[] = []
+  let i = 1
+
+  for (const columna of COLUMNAS_PERMISO) {
+    const valor = cambios[columna]
+    if (valor !== undefined) {
+      sets.push(`${columna} = $${i++}`)
+      valores.push(valor)
+    }
+  }
+
+  valores.push(rol)
+  const { rows } = await pool.query(
+    `UPDATE permisos_rol SET ${sets.join(', ')} WHERE rol = $${i} RETURNING *`,
+    valores,
+  )
+
+  if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Rol no encontrado')
+
+  invalidarPermisos(rol)
+  return rows[0]
+}

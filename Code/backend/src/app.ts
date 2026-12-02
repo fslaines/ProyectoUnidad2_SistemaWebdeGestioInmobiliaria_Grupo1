@@ -1,0 +1,42 @@
+import express from 'express'
+import { pool } from './db.js'
+import { manejadorErrores, noEncontrado } from './middlewares/errores.js'
+import { rutasAuth } from './modules/auth/routes.js'
+import { rutasCatalogos } from './modules/catalogos/routes.js'
+import { rutasAlertas, rutasContratos } from './modules/contratos/routes.js'
+import { rutasInventario } from './modules/inventario/routes.js'
+import { rutasMovimientos } from './modules/movimientos/routes.js'
+import { rutasPropiedades } from './modules/propiedades/routes.js'
+import { rutasRoles } from './modules/roles/routes.js'
+import { rutasUsuarios } from './modules/usuarios/routes.js'
+
+export const app = express()
+
+app.use(express.json())
+
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store')
+  next()
+})
+
+app.get('/api/salud', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1')
+    res.json({ ok: true, db: 'conectada' })
+  } catch {
+    res.status(503).json({ ok: false, db: 'desconectada' })
+  }
+})
+
+app.use('/api/auth', rutasAuth)
+app.use('/api/usuarios', rutasUsuarios)
+app.use('/api/roles', rutasRoles)
+app.use('/api/catalogos', rutasCatalogos)
+app.use('/api/propiedades', rutasPropiedades)
+app.use('/api/contratos', rutasContratos)
+app.use('/api/inventario', rutasInventario)
+app.use('/api/movimientos', rutasMovimientos)
+app.use('/api/alertas', rutasAlertas)
+
+app.use('/api', noEncontrado)
+app.use(manejadorErrores)
