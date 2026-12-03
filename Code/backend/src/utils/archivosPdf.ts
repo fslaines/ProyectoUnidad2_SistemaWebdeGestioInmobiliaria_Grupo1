@@ -21,12 +21,13 @@ export async function guardarPdf(buffer: Buffer): Promise<string> {
 
   await asegurarCarpetaPdfs()
   const nombre = `${randomUUID()}.pdf`
-  const rutaDisco = path.join(env.PDFS_DIR, nombre)
-  await writeFile(rutaDisco, buffer)
+  await writeFile(path.join(env.PDFS_DIR, nombre), buffer)
 
-  return rutaDisco
+  return nombre
 }
 
-export function rutaAbsoluta(rutaGuardada: string) {
-  return path.resolve(rutaGuardada)
+// Solo se guarda el nombre del archivo en la BD (ver guardarPdf); la ruta real se arma
+// con el PDFS_DIR del entorno que esté corriendo, para no fijar rutas de un SO u otro.
+export function rutaCompleta(nombreArchivo: string) {
+  return path.join(env.PDFS_DIR, nombreArchivo)
 }

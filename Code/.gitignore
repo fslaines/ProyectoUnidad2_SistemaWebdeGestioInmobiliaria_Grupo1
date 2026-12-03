@@ -26,3 +26,6 @@ obj/
 # Datos locales de Docker y PostgreSQL
 *.dump
 *.backup
+
+# PDFs subidos en desarrollo local fuera de Docker (ver backend/.env.example PDFS_DIR)
+backend/data/

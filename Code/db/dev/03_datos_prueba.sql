@@ -43,11 +43,11 @@ INSERT INTO inquilino (id, nombre, cedula, telefono, email) VALUES
 -- 3 contratos: arrendamiento, administración (renta temporal) y anticresis
 INSERT INTO contrato (propiedad_id, inquilino_id, tipo, fecha_firma, fecha_inicio, fecha_vencimiento, garantia, porcentaje_comision, dias_aviso, estado, ruta_pdf, subido_por) VALUES
     ('11111111-1111-1111-1111-111111111201', '11111111-1111-1111-1111-111111111301', 'arrendamiento',  '2026-01-05', '2026-01-10', '2027-01-09', 500.00,  NULL, 30, 'vigente',
-     '/data/pdfs/demo-contrato-arrendamiento-201.pdf', '11111111-1111-1111-1111-111111111001'),
+     'demo-contrato-arrendamiento-201.pdf', '11111111-1111-1111-1111-111111111001'),
     ('11111111-1111-1111-1111-111111111205', NULL,                                   'administracion', '2026-01-02', '2026-01-05', CURRENT_DATE + INTERVAL '10 days', 0.00, 25, 15, 'vigente',
-     '/data/pdfs/demo-contrato-administracion-205.pdf', '11111111-1111-1111-1111-111111111001'),
+     'demo-contrato-administracion-205.pdf', '11111111-1111-1111-1111-111111111001'),
     ('11111111-1111-1111-1111-111111111207', '11111111-1111-1111-1111-111111111302', 'anticresis',     '2026-02-01', '2026-02-01', '2027-01-31', 5000.00, NULL, 30, 'vigente',
-     '/data/pdfs/demo-contrato-anticresis-207.pdf', '11111111-1111-1111-1111-111111111001');
+     'demo-contrato-anticresis-207.pdf', '11111111-1111-1111-1111-111111111001');
 
 -- Inventario de ejemplo (RN-20): un bien dado de baja para probar que no suma en vw_valor_inventario
 INSERT INTO bien_inventario (propiedad_id, descripcion, categoria, cantidad, precio_unitario, estado, fecha) VALUES

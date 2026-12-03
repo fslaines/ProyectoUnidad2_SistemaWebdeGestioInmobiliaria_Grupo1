@@ -1,5 +1,5 @@
 import { pool, withTransaction } from '../../db.js'
-import { guardarPdf, rutaAbsoluta } from '../../utils/archivosPdf.js'
+import { guardarPdf, rutaCompleta } from '../../utils/archivosPdf.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { CrearContratoInput, FiltrosContratoInput } from './schemas.js'
 
@@ -88,7 +88,7 @@ export async function terminarContrato(id: string) {
 export async function obtenerRutaPdfContrato(id: string) {
   const { rows } = await pool.query('SELECT ruta_pdf FROM contrato WHERE id = $1', [id])
   if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Contrato no encontrado')
-  return rutaAbsoluta(rows[0].ruta_pdf)
+  return rutaCompleta(rows[0].ruta_pdf)
 }
 
 export async function listarAlertasContratos() {

@@ -32,6 +32,19 @@ export const manejadorErrores: ErrorRequestHandler = (error, _req, res, _next) =
     return
   }
 
+  // Errores propios de Express/Node (body-parser, multer, res.download, fs) ya traen
+  // su status correcto (status/statusCode); .expose indica si el mensaje es seguro de mostrar.
+  const errorHttpImplicito = error as { status?: number; statusCode?: number; expose?: boolean; message?: string }
+  const estadoImplicito = errorHttpImplicito?.statusCode ?? errorHttpImplicito?.status
+
+  if (typeof estadoImplicito === 'number' && estadoImplicito >= 400 && estadoImplicito < 500) {
+    const mensaje = errorHttpImplicito.expose && errorHttpImplicito.message
+      ? errorHttpImplicito.message
+      : 'No se pudo procesar la solicitud'
+    res.status(estadoImplicito).json({ error: 'solicitud_invalida', mensaje })
+    return
+  }
+
   console.error(error)
   res.status(500).json({ error: 'error_interno', mensaje: 'Ocurrió un error inesperado' })
 }
