@@ -9,6 +9,9 @@ const esquemaEnv = z.object({
   ADMIN_EMAIL: z.string().email(),
   ADMIN_PASSWORD: z.string().min(8, 'ADMIN_PASSWORD debe tener al menos 8 caracteres'),
   PDFS_DIR: z.string().default('./data/pdfs'),
+  // Clave de prueba pública de Google (siempre válida); reemplázala por la tuya antes
+  // de publicar el proyecto: https://www.google.com/recaptcha/admin/create
+  RECAPTCHA_SECRET_KEY: z.string().default('6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe'),
 })
 
 const resultado = esquemaEnv.safeParse(process.env)

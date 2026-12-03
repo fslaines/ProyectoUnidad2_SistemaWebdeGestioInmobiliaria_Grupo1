@@ -1,9 +1,11 @@
-import type { Permisos } from '../context/AuthContext'
+import type { NombreIcono } from '../components/Icono'
+import type { Permisos, Sesion } from '../context/AuthContext'
 
 export interface OpcionMenu {
   etiqueta: string
   ruta: string
   permiso: keyof Permisos
+  icono: NombreIcono
 }
 
 export interface GrupoMenu {
@@ -15,27 +17,43 @@ export const grupos: GrupoMenu[] = [
   {
     nombre: 'GENERAL',
     opciones: [
-      { etiqueta: 'Propiedades', ruta: '/propiedades', permiso: 'propiedades' },
-      { etiqueta: 'Contratos', ruta: '/contratos', permiso: 'contratos' },
-      { etiqueta: 'Inventario', ruta: '/inventario', permiso: 'inventario' },
+      { etiqueta: 'Resumen', ruta: '/resumen', permiso: 'propiedades', icono: 'resumen' },
+      { etiqueta: 'Propiedades', ruta: '/propiedades', permiso: 'propiedades', icono: 'casa' },
+      { etiqueta: 'Contratos', ruta: '/contratos', permiso: 'contratos', icono: 'contrato' },
+      { etiqueta: 'Inventario', ruta: '/inventario', permiso: 'inventario', icono: 'inventario' },
     ],
   },
   {
     nombre: 'OPERACIÓN',
     opciones: [
-      { etiqueta: 'Ingresos y egresos', ruta: '/movimientos', permiso: 'movimientos' },
-      { etiqueta: 'Informes', ruta: '/informes', permiso: 'informes' },
+      { etiqueta: 'Ingresos y egresos', ruta: '/movimientos', permiso: 'movimientos', icono: 'movimientos' },
+      { etiqueta: 'Informes', ruta: '/informes', permiso: 'informes', icono: 'informes' },
     ],
   },
   {
     nombre: 'FINANZAS',
     opciones: [
-      { etiqueta: 'Reportes', ruta: '/reportes', permiso: 'reportes' },
-      { etiqueta: 'Cierre de mes', ruta: '/cierre', permiso: 'cierre' },
+      { etiqueta: 'Reportes', ruta: '/reportes', permiso: 'reportes', icono: 'reportes' },
+      { etiqueta: 'Cierre de mes', ruta: '/cierre', permiso: 'cierre', icono: 'cierre' },
     ],
   },
   {
     nombre: 'AJUSTES',
-    opciones: [{ etiqueta: 'Usuarios y roles', ruta: '/usuarios', permiso: 'usuarios' }],
+    opciones: [{ etiqueta: 'Usuarios y roles', ruta: '/usuarios', permiso: 'usuarios', icono: 'usuarios' }],
   },
 ]
+
+const opciones = grupos.flatMap((grupo) => grupo.opciones)
+
+// Pantalla de entrada según el rol: el asistente empieza por su módulo operativo.
+export function rutaInicial(sesion: Sesion) {
+  if (sesion.rol === 'asistente' && sesion.permisos.movimientos) return '/movimientos'
+  return opciones.find((opcion) => sesion.permisos[opcion.permiso])?.ruta ?? null
+}
+
+// ¿Puede esta sesión abrir la ruta interna a la que se quería llegar antes del login?
+export function destinoPermitido(destino: string, permisos: Permisos) {
+  const ruta = destino.split(/[?#]/)[0]
+  const opcion = opciones.find((o) => o.ruta === ruta)
+  return !!opcion && permisos[opcion.permiso]
+}

@@ -4,6 +4,7 @@ import { env } from '../../config/env.js'
 import { pool } from '../../db.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import { obtenerPermisos } from './permisosCache.js'
+import { verificarRecaptcha } from './recaptcha.js'
 
 // Contador de fallos en memoria (un Map por email): evita agregar una tabla solo para esto.
 interface IntentoFallido {
@@ -38,7 +39,11 @@ function registrarFallo(email: string) {
   intentosFallidos.set(email, entrada)
 }
 
-export async function iniciarSesion(email: string, clave: string) {
+export async function iniciarSesion(email: string, clave: string, captcha: string, ip?: string) {
+  if (!(await verificarRecaptcha(captcha, ip))) {
+    throw new ErrorHttp(400, 'captcha_invalido', 'El captcha no es válido. Vuelve a intentarlo.')
+  }
+
   revisarBloqueo(email)
 
   const { rows } = await pool.query(

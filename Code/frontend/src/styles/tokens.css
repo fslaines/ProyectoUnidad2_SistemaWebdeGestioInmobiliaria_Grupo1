@@ -1,45 +1,76 @@
-:root {
-  --color-primario: #3e83f7;
-  --color-primario-oscuro: #2f68d1;
-  --color-texto: #1c1f26;
-  --color-texto-suave: #5b6271;
-  --color-fondo: #f5f7fb;
-  --color-superficie: #ffffff;
-  --color-borde: #e2e6ed;
-  --color-exito: #1f9d55;
-  --color-advertencia: #c77d00;
-  --color-peligro: #d1393e;
+/* CasaControl usa una sola identidad visual clara (landing, login y app).
+   No hay modo oscuro automático: evita que la app cambie según el sistema operativo
+   mientras la landing se queda siempre clara.
 
-  --radio: 10px;
-  --sombra: 0 10px 25px -10px rgba(16, 24, 40, 0.18);
+   Contraste (WCAG AA, texto normal ≥ 4.5:1) comprobado sobre #FFFFFF y #FAFBFD:
+   - #111827 títulos ≈ 17:1 · #475569 secundario ≈ 7.3:1
+   - #245CCB botón / enlaces ≈ 6.1:1 (texto blanco sobre el botón, igual)
+   - #3E83F7 se usa solo en gráficos, acentos y bordes (≈ 3.6:1, no para texto pequeño)
+   - Textos de estado: éxito #13703A ≈ 6.4:1, aviso #8A5300 ≈ 6.4:1, peligro #B42318 ≈ 6.5:1 */
+:root {
+  /* Paleta base */
+  --color-fondo: #fafbfd;
+  --color-superficie: #ffffff;
+  --color-texto: #111827;
+  --color-texto-suave: #475569;
+  --color-borde: #e5eaf2;
+  --color-borde-fuerte: #cfd8e6;
+
+  --color-primario: #3e83f7; /* marca, gráficos y acentos */
+  --color-primario-oscuro: #245ccb;
+  --color-boton: #245ccb; /* botón principal, texto blanco */
+  --color-boton-hover: #1e4fb0;
+  --color-boton-texto: #ffffff;
+  --color-enlace: #245ccb;
+  --color-foco: #3e83f7;
+
+  /* Halo pastel */
+  --color-halo-hielo: #d8e9ff;
+  --color-halo-lila: #edddff;
+  --color-halo-menta: #daf4e8;
+
+  /* Estados (fondo tenue + texto con contraste AA) */
+  --color-exito: #1f9d55;
+  --color-exito-texto: #13703a;
+  --color-exito-fondo: #e8f6ee;
+  --color-advertencia: #c77d00;
+  --color-advertencia-texto: #8a5300;
+  --color-advertencia-fondo: #fff6e5;
+  --color-advertencia-borde: #f1d29a;
+  --color-peligro: #d1393e;
+  --color-peligro-texto: #b42318;
+  --color-peligro-fondo: #fdeceb;
+  --color-peligro-borde: #f4c1bd;
+  --color-info-texto: #245ccb;
+  --color-info-fondo: #eaf2ff;
+  --color-neutral-texto: #475569;
+  --color-neutral-fondo: #eef1f6;
+
+  /* Series de gráficos (iguales en landing, demo y reportes) */
+  --color-serie-ingresos: #3e83f7;
+  --color-serie-egresos: #f08a5d;
+
+  /* Forma, sombra y tipografía */
+  --radio: 14px;
+  --radio-campo: 12px;
+  --sombra: 0 24px 48px -24px rgba(16, 24, 40, 0.22);
+  --sombra-suave: 0 12px 28px -20px rgba(16, 24, 40, 0.25);
   --fuente: 'DM Sans Variable', system-ui, 'Segoe UI', sans-serif;
 
-  --ancho-barra-lateral: 240px;
-  --ancho-barra-lateral-plegada: 72px;
+  /* Movimiento: 150–220 ms en la app */
+  --duracion: 0.18s;
+  --duracion-lenta: 0.22s;
+  --curva: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --ancho-barra-lateral: 248px;
+  --ancho-barra-lateral-plegada: 76px;
+
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-reduced-motion: reduce) {
   :root {
-    --color-texto: #e7e9ee;
-    --color-texto-suave: #a3abba;
-    --color-fondo: #11131a;
-    --color-superficie: #1a1d26;
-    --color-borde: #2b2f3b;
+    --duracion: 0.01ms;
+    --duracion-lenta: 0.01ms;
   }
-}
-
-:root[data-theme='dark'] {
-  --color-texto: #e7e9ee;
-  --color-texto-suave: #a3abba;
-  --color-fondo: #11131a;
-  --color-superficie: #1a1d26;
-  --color-borde: #2b2f3b;
-}
-
-:root[data-theme='light'] {
-  --color-texto: #1c1f26;
-  --color-texto-suave: #5b6271;
-  --color-fondo: #f5f7fb;
-  --color-superficie: #ffffff;
-  --color-borde: #e2e6ed;
 }

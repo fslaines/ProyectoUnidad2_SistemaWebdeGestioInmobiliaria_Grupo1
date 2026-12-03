@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { api } from '../api/cliente'
+import { EsqueletoTabla, EstadoError } from '../components/Estados'
 import { useCatalogos } from '../hooks/useCatalogos'
+import { mensajeError, moneda } from '../lib/formato'
 
 interface Propiedad {
   id: string
@@ -45,14 +47,22 @@ export function Inventario() {
   const [bienEdicion, setBienEdicion] = useState<Bien | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
 
+  const [errorCarga, setErrorCarga] = useState<string | null>(null)
+  const [intentoCarga, setIntentoCarga] = useState(0)
+
   useEffect(() => {
-    api.get<Propiedad[]>('/propiedades').then((respuesta) => {
-      const ordenadas = [...respuesta.data].sort((a, b) => a.nombre.localeCompare(b.nombre))
-      setPropiedades(ordenadas)
-      setCargandoPropiedades(false)
-      if (ordenadas[0]) setPropiedadId(ordenadas[0].id)
-    })
-  }, [])
+    setCargandoPropiedades(true)
+    setErrorCarga(null)
+    api
+      .get<Propiedad[]>('/propiedades/opciones')
+      .then((respuesta) => {
+        const ordenadas = [...respuesta.data].sort((a, b) => a.nombre.localeCompare(b.nombre))
+        setPropiedades(ordenadas)
+        if (ordenadas[0]) setPropiedadId((actual) => actual || ordenadas[0].id)
+      })
+      .catch((error) => setErrorCarga(mensajeError(error, 'No se pudieron cargar las propiedades.')))
+      .finally(() => setCargandoPropiedades(false))
+  }, [intentoCarga])
 
   async function cargarInventario(id: string) {
     const [resBienes, resValor] = await Promise.all([
@@ -64,7 +74,11 @@ export function Inventario() {
   }
 
   useEffect(() => {
-    if (propiedadId) cargarInventario(propiedadId)
+    if (propiedadId) {
+      cargarInventario(propiedadId).catch((error) =>
+        setErrorCarga(mensajeError(error, 'No se pudo cargar el inventario.')),
+      )
+    }
   }, [propiedadId])
 
   const {
@@ -127,7 +141,10 @@ export function Inventario() {
     URL.revokeObjectURL(url)
   }
 
-  if (cargandoPropiedades) return <p>Cargando…</p>
+  if (cargandoPropiedades) return <EsqueletoTabla columnas={4} />
+  if (errorCarga && propiedades.length === 0) {
+    return <EstadoError mensaje={errorCarga} onReintentar={() => setIntentoCarga((n) => n + 1)} />
+  }
 
   return (
     <div>
@@ -144,18 +161,31 @@ export function Inventario() {
       </div>
 
       <div className="filtros">
-        <select value={propiedadId} onChange={(e) => setPropiedadId(e.target.value)}>
-          {propiedades.map((propiedad) => (
-            <option key={propiedad.id} value={propiedad.id}>
-              {propiedad.nombre}
-            </option>
-          ))}
-        </select>
+        <div className="filtro">
+          <label htmlFor="inv-propiedad">Propiedad</label>
+          <select id="inv-propiedad" value={propiedadId} onChange={(e) => setPropiedadId(e.target.value)}>
+            {propiedades.map((propiedad) => (
+              <option key={propiedad.id} value={propiedad.id}>
+                {propiedad.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
+      {errorCarga && (
+        <EstadoError
+          mensaje={errorCarga}
+          onReintentar={() => {
+            setErrorCarga(null)
+            if (propiedadId) cargarInventario(propiedadId).catch((error) => setErrorCarga(mensajeError(error, 'No se pudo cargar el inventario.')))
+          }}
+        />
+      )}
 
       <div className="kpis">
         <div className="kpi">
-          <span className="kpi__valor">${valorTotal.toFixed(2)}</span>
+          <span className="kpi__valor cifra">{moneda(valorTotal)}</span>
           <span className="kpi__etiqueta">Valor total (bienes activos)</span>
         </div>
         <div className="kpi">

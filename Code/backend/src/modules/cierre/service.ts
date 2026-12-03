@@ -1,0 +1,94 @@
+import { pool, withTransaction } from '../../db.js'
+import { ErrorHttp } from '../../utils/ErrorHttp.js'
+import type { FiltrosCierreInput } from './schemas.js'
+
+export async function listarEstadoCierre(filtros: FiltrosCierreInput) {
+  const mesFecha = `${filtros.mes}-01`
+  const condiciones = ['1=1']
+  const valores: unknown[] = [mesFecha]
+  let i = 2
+
+  if (filtros.propiedad_id) {
+    condiciones.push(`p.id = $${i++}`)
+    valores.push(filtros.propiedad_id)
+  }
+
+  const { rows } = await pool.query(
+    `SELECT p.id AS propiedad_id, p.nombre AS propiedad_nombre,
+            COALESCE(c.estado, 'abierto') AS estado, c.cerrado_en, c.resumen
+     FROM propiedad p
+     LEFT JOIN cierre_mes c ON c.propiedad_id = p.id AND c.mes = $1
+     WHERE ${condiciones.join(' AND ')}
+     ORDER BY p.nombre`,
+    valores,
+  )
+  return rows
+}
+
+async function obtenerCierre(propiedadId: string, mesFecha: string, cliente: { query: typeof pool.query }) {
+  const { rows } = await cliente.query('SELECT * FROM cierre_mes WHERE propiedad_id = $1 AND mes = $2', [
+    propiedadId,
+    mesFecha,
+  ])
+  return rows[0] as { id: string; estado: string } | undefined
+}
+
+export async function pasarARevision(propiedadId: string, mes: string) {
+  const mesFecha = `${mes}-01`
+  const existente = await obtenerCierre(propiedadId, mesFecha, pool)
+
+  if (existente?.estado === 'cerrado') {
+    throw new ErrorHttp(409, 'mes_cerrado', 'Este mes ya está cerrado')
+  }
+  if (existente) {
+    const { rows } = await pool.query(`UPDATE cierre_mes SET estado = 'en_revision' WHERE id = $1 RETURNING *`, [
+      existente.id,
+    ])
+    return rows[0]
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO cierre_mes (propiedad_id, mes, estado) VALUES ($1, $2, 'en_revision') RETURNING *`,
+    [propiedadId, mesFecha],
+  )
+  return rows[0]
+}
+
+export async function cerrarMes(propiedadId: string, mes: string, usuarioId: string) {
+  const mesFecha = `${mes}-01`
+
+  return withTransaction(async (cliente) => {
+    const { rows: existentes } = await cliente.query(
+      'SELECT * FROM cierre_mes WHERE propiedad_id = $1 AND mes = $2 FOR UPDATE',
+      [propiedadId, mesFecha],
+    )
+    const existente = existentes[0]
+    if (existente?.estado === 'cerrado') {
+      throw new ErrorHttp(409, 'mes_cerrado', 'Este mes ya está cerrado')
+    }
+
+    const { rows: resumenRows } = await cliente.query(
+      `SELECT COALESCE(ingresos, 0) AS ingresos, COALESCE(egresos, 0) AS egresos,
+              COALESCE(comision, 0) AS comision, COALESCE(utilidad_neta, 0) AS utilidad_neta
+       FROM vw_resumen_mensual WHERE propiedad_id = $1 AND mes = $2`,
+      [propiedadId, mesFecha],
+    )
+    const resumen = resumenRows[0] ?? { ingresos: 0, egresos: 0, comision: 0, utilidad_neta: 0 }
+
+    if (existente) {
+      const { rows } = await cliente.query(
+        `UPDATE cierre_mes SET estado = 'cerrado', cerrado_en = now(), ejecutado_por = $1, resumen = $2
+         WHERE id = $3 RETURNING *`,
+        [usuarioId, resumen, existente.id],
+      )
+      return rows[0]
+    }
+
+    const { rows } = await cliente.query(
+      `INSERT INTO cierre_mes (propiedad_id, mes, estado, ejecutado_por, cerrado_en, resumen)
+       VALUES ($1, $2, 'cerrado', $3, now(), $4)
+       RETURNING *`,
+      [propiedadId, mesFecha, usuarioId, resumen],
+    )
+    return rows[0]
+  })
+}

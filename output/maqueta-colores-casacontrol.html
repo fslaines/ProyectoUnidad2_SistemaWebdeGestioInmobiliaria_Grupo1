@@ -1,0 +1,65 @@
+<style>
+#cc-colores { --fondo:#fafbfd; --superficie:#fff; --texto:#111827; --secundario:#475569; --borde:#e5eaf2; --marca:#3e83f7; --accion:#245ccb; --hielo:#d8e9ff; --lila:#edddff; --menta:#daf4e8; font:14px/1.45 "DM Sans",system-ui,sans-serif; color:var(--foreground,#111827); }
+#cc-colores * { box-sizing:border-box; }
+#cc-colores .escena { color:var(--texto); background:var(--fondo); border:1px solid var(--borde); border-radius:22px; overflow:hidden; }
+#cc-colores .cabecera { background:var(--superficie); border-bottom:1px solid var(--borde); padding:12px clamp(14px,4vw,32px); display:flex; align-items:center; gap:8px; font-weight:700; }
+#cc-colores .cabecera i { color:var(--accion); }
+#cc-colores .hero { text-align:center; padding:25px 12px 20px; }
+#cc-colores .hero h2 { margin:0; font-size:clamp(23px,5vw,38px); letter-spacing:-.05em; }
+#cc-colores .hero p { color:var(--secundario); margin:5px 0 13px; }
+#cc-colores .accion { display:inline-block; background:var(--accion); color:var(--superficie); padding:7px 13px; border-radius:8px; font-weight:600; }
+#cc-colores .halo { padding:12px clamp(12px,6vw,54px) 22px; background:radial-gradient(ellipse at 18% 77%,var(--menta),transparent 53%),radial-gradient(ellipse at 51% 88%,var(--lila),transparent 58%),radial-gradient(ellipse at 83% 63%,var(--hielo),transparent 57%); }
+#cc-colores .ventana { max-width:600px; margin:auto; background:var(--superficie); border:1px solid var(--borde); border-radius:13px; box-shadow:0 12px 28px #22384c20; overflow:hidden; }
+#cc-colores .barra { display:flex; gap:5px; padding:9px 13px; border-bottom:1px solid var(--borde); }
+#cc-colores .barra span { width:7px; height:7px; border-radius:50%; background:var(--borde); }
+#cc-colores .app { display:grid; grid-template-columns:minmax(94px,24%) minmax(0,1fr); }
+#cc-colores .nav-demo { padding:12px 8px; border-right:1px solid var(--borde); color:var(--secundario); display:grid; align-content:start; gap:4px; font-size:12px; }
+#cc-colores .nav-demo span { padding:4px 6px; }
+#cc-colores .nav-demo .activo { background:var(--hielo); color:var(--accion); border-radius:5px; font-weight:700; }
+#cc-colores .panel { padding:12px; }
+#cc-colores .metricas { display:flex; flex-wrap:wrap; gap:9px 22px; margin-top:7px; }
+#cc-colores .metricas div { display:grid; color:var(--secundario); font-size:12px; }
+#cc-colores .metricas strong { color:var(--texto); font-size:17px; }
+#cc-colores .barras { display:flex; align-items:end; gap:8%; height:47px; margin-top:6px; border-bottom:1px solid var(--borde); }
+#cc-colores .barras span { width:10%; border-radius:3px 3px 0 0; background:var(--marca); }
+#cc-colores .barras span:nth-child(even) { background:var(--hielo); }
+#cc-colores .muestras { list-style:none; padding:0; margin:15px 0 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:12px 9px; }
+#cc-colores .muestras li { min-width:0; }
+#cc-colores .tono { display:block; height:32px; border-radius:8px; border:1px solid #8494a42d; margin-bottom:3px; }
+#cc-colores .muestras b,#cc-colores .muestras code { display:block; font-size:12px; }
+</style>
+<section id="cc-colores" aria-label="Paleta de colores de CasaControl">
+  <div class="escena">
+    <div class="cabecera"><i data-lucide="house" aria-hidden="true"></i> CasaControl</div>
+    <div class="hero">
+      <h2>Tus propiedades, bajo control</h2>
+      <p>Inmuebles, contratos y movimientos en un solo lugar.</p>
+      <span class="accion">Ver demostración</span>
+    </div>
+    <div class="halo">
+      <div class="ventana" aria-label="Ejemplo de dashboard">
+        <div class="barra" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="app">
+          <div class="nav-demo"><span class="activo">Resumen</span><span>Propiedades</span><span>Contratos</span></div>
+          <div class="panel">
+            <strong>Resumen del mes</strong>
+            <div class="metricas"><div>Propiedades<strong>11</strong></div><div>Ocupadas<strong>8</strong></div><div>Ingresos<strong>$4.250</strong></div></div>
+            <div class="barras" aria-hidden="true"><span style="height:50%"></span><span style="height:32%"></span><span style="height:69%"></span><span style="height:40%"></span><span style="height:87%"></span><span style="height:52%"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="muestras" aria-label="Muestras con códigos hexadecimales">
+    <li><span class="tono" style="background:var(--fondo)"></span><b>Fondo</b><code>#FAFBFD</code></li>
+    <li><span class="tono" style="background:var(--superficie)"></span><b>Tarjetas</b><code>#FFFFFF</code></li>
+    <li><span class="tono" style="background:var(--texto)"></span><b>Títulos</b><code>#111827</code></li>
+    <li><span class="tono" style="background:var(--secundario)"></span><b>Texto secundario</b><code>#475569</code></li>
+    <li><span class="tono" style="background:var(--borde)"></span><b>Bordes</b><code>#E5EAF2</code></li>
+    <li><span class="tono" style="background:var(--marca)"></span><b>Azul de marca</b><code>#3E83F7</code></li>
+    <li><span class="tono" style="background:var(--accion)"></span><b>Botón principal</b><code>#245CCB</code></li>
+    <li><span class="tono" style="background:var(--hielo)"></span><b>Azul hielo</b><code>#D8E9FF</code></li>
+    <li><span class="tono" style="background:var(--lila)"></span><b>Lila suave</b><code>#EDDDFF</code></li>
+    <li><span class="tono" style="background:var(--menta)"></span><b>Menta</b><code>#DAF4E8</code></li>
+  </ul>
+</section>

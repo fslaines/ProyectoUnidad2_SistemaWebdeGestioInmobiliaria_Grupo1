@@ -1,14 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { api } from '../api/cliente'
+import { AvisoConfirmacion } from '../components/Confirmacion'
+import { Dialogo } from '../components/Dialogo'
+import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
+import { EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { Icono } from '../components/Icono'
 import { useCatalogos } from '../hooks/useCatalogos'
-
-interface Propiedad {
-  id: string
-  nombre: string
-}
+import { useConfirmacion } from '../hooks/useConfirmacion'
+import { useConsulta } from '../hooks/useConsulta'
+import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
+import { etiquetaCodigo, fecha, hoyIso, mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
 
 interface Movimiento {
   id: string
@@ -19,13 +24,17 @@ interface Movimiento {
   descripcion: string | null
 }
 
-const mesActual = new Date().toISOString().slice(0, 7)
+interface Resumen {
+  ingresos: number
+  egresos: number
+  saldo: number
+}
 
 const esquemaMovimiento = z.object({
   tipo: z.enum(['ingreso', 'egreso']),
   categoria: z.string().min(1, 'Selecciona una categoría'),
   fecha: z.string().min(1, 'La fecha es obligatoria'),
-  valor: z.coerce.number().positive('El valor debe ser mayor a 0'),
+  valor: z.coerce.number({ message: 'Ingresa un número' }).positive('El valor debe ser mayor a 0'),
   descripcion: z.string().optional(),
 })
 
@@ -34,54 +43,62 @@ type FormularioMovimientoEntrada = z.input<typeof esquemaMovimiento>
 
 export function Movimientos() {
   const catalogos = useCatalogos()
-  const [propiedades, setPropiedades] = useState<Propiedad[]>([])
-  const [propiedadId, setPropiedadId] = useState('')
-  const [mes, setMes] = useState(mesActual)
-  const [movimientos, setMovimientos] = useState<Movimiento[]>([])
-  const [resumen, setResumen] = useState({ ingresos: 0, egresos: 0, saldo: 0 })
-  const [cargandoPropiedades, setCargandoPropiedades] = useState(true)
+  const opciones = useOpcionesPropiedades()
+  const [params, setParams] = useSearchParams()
+  const mes = params.get('mes') || mesActual()
+  const propiedadId = params.get('propiedad') || opciones.datos?.[0]?.id || ''
+  const propiedadNombre = opciones.datos?.find((p) => p.id === propiedadId)?.nombre ?? ''
 
+  function actualizarParam(clave: string, valor: string) {
+    setParams(
+      (actual) => {
+        const siguiente = new URLSearchParams(actual)
+        siguiente.set(clave, valor)
+        return siguiente
+      },
+      { replace: true },
+    )
+  }
+
+  const consulta = useConsulta(
+    async () => {
+      const [resLista, resResumen, resCierre] = await Promise.all([
+        api.get<Movimiento[]>('/movimientos', { params: { propiedad_id: propiedadId, mes } }),
+        api.get<Resumen>('/movimientos/resumen', { params: { propiedad_id: propiedadId, mes } }),
+        // El estado de cierre es informativo: si el rol no tiene permiso de cierre no bloquea la vista.
+        api
+          .get<{ estado: string }[]>('/cierre', { params: { propiedad_id: propiedadId, mes } })
+          .then((r) => r.data)
+          .catch(() => []),
+      ])
+      return { movimientos: resLista.data, resumen: resResumen.data, mesCerrado: resCierre[0]?.estado === 'cerrado' }
+    },
+    [propiedadId, mes],
+    { activa: !!propiedadId },
+  )
+  const movimientos = consulta.datos?.movimientos ?? []
+  const resumen = consulta.datos?.resumen ?? { ingresos: 0, egresos: 0, saldo: 0 }
+  const mesCerrado = consulta.datos?.mesCerrado ?? false
+
+  const { mensaje: confirmacion, confirmar } = useConfirmacion()
   const [modalAbierto, setModalAbierto] = useState(false)
   const [movimientoEdicion, setMovimientoEdicion] = useState<Movimiento | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
-
-  useEffect(() => {
-    api.get<Propiedad[]>('/propiedades').then((respuesta) => {
-      const ordenadas = [...respuesta.data].sort((a, b) => a.nombre.localeCompare(b.nombre))
-      setPropiedades(ordenadas)
-      setCargandoPropiedades(false)
-      if (ordenadas[0]) setPropiedadId(ordenadas[0].id)
-    })
-  }, [])
-
-  async function cargarMovimientos() {
-    if (!propiedadId) return
-    const [resLista, resResumen] = await Promise.all([
-      api.get<Movimiento[]>('/movimientos', { params: { propiedad_id: propiedadId, mes } }),
-      api.get('/movimientos/resumen', { params: { propiedad_id: propiedadId, mes } }),
-    ])
-    setMovimientos(resLista.data)
-    setResumen(resResumen.data)
-  }
-
-  useEffect(() => {
-    cargarMovimientos()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propiedadId, mes])
 
   const {
     register,
     handleSubmit,
     reset,
     watch,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<FormularioMovimientoEntrada, unknown, FormularioMovimiento>({ resolver: zodResolver(esquemaMovimiento) })
   const tipoSeleccionado = watch('tipo')
 
   function abrirAlta() {
     setMovimientoEdicion(null)
     setErrorFormulario(null)
-    reset({ tipo: 'ingreso', categoria: '', fecha: new Date().toISOString().slice(0, 10), valor: 0, descripcion: '' })
+    const hoy = hoyIso()
+    reset({ tipo: 'ingreso', categoria: '', fecha: hoy.startsWith(mes) ? hoy : `${mes}-01`, valor: undefined, descripcion: '' })
     setModalAbierto(true)
   }
 
@@ -103,142 +120,233 @@ export function Movimientos() {
     try {
       if (movimientoEdicion) {
         await api.put(`/movimientos/${movimientoEdicion.id}`, { valor: datos.valor })
+        confirmar(`Valor actualizado a ${moneda(datos.valor)}.`)
       } else {
         await api.post('/movimientos', { ...datos, propiedad_id: propiedadId })
+        confirmar(`${datos.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de ${moneda(datos.valor)} registrado en ${propiedadNombre}.`)
       }
       setModalAbierto(false)
-      await cargarMovimientos()
+      await consulta.recargar()
     } catch (error) {
-      const mensaje =
-        (error as { response?: { data?: { mensaje?: string } } }).response?.data?.mensaje ?? 'No se pudo guardar'
-      setErrorFormulario(mensaje)
+      setErrorFormulario(mensajeError(error, 'No se pudo guardar el movimiento.'))
     }
   }
 
-  if (cargandoPropiedades) return <p>Cargando…</p>
+  if (opciones.cargandoInicial) return <EsqueletoTabla columnas={4} />
+  if (opciones.error) return <EstadoError mensaje={opciones.error} onReintentar={opciones.recargar} />
+  if (!opciones.datos?.length) {
+    return (
+      <div className="pagina">
+        <h1>Ingresos y egresos</h1>
+        <EstadoVacio titulo="No hay propiedades registradas">
+          Los movimientos se registran por propiedad. Cuando exista al menos una, podrás registrar ingresos y egresos aquí.
+        </EstadoVacio>
+      </div>
+    )
+  }
+
+  const periodo = nombreMes(mes)
 
   return (
-    <div>
+    <div className="pagina">
       <div className="encabezado-pagina">
         <h1>Ingresos y egresos</h1>
-        <button type="button" onClick={abrirAlta} disabled={!propiedadId}>
-          Nuevo movimiento
+        <button type="button" onClick={abrirAlta} disabled={!propiedadId || mesCerrado || !consulta.datos}>
+          <Icono nombre="mas" /> Nuevo movimiento
         </button>
       </div>
 
+      <AvisoConfirmacion mensaje={confirmacion} />
+
       <div className="filtros">
-        <select value={propiedadId} onChange={(e) => setPropiedadId(e.target.value)}>
-          {propiedades.map((propiedad) => (
-            <option key={propiedad.id} value={propiedad.id}>
-              {propiedad.nombre}
-            </option>
-          ))}
-        </select>
-        <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
-      </div>
-
-      <div className="kpis">
-        <div className="kpi">
-          <span className="kpi__valor">${resumen.ingresos.toFixed(2)}</span>
-          <span className="kpi__etiqueta">Ingresos del mes</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi__valor">${resumen.egresos.toFixed(2)}</span>
-          <span className="kpi__etiqueta">Egresos del mes</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi__valor">${resumen.saldo.toFixed(2)}</span>
-          <span className="kpi__etiqueta">Saldo</span>
-        </div>
-      </div>
-
-      <div className="tabla-contenedor">
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Categoría</th>
-              <th>Descripción</th>
-              <th>Valor</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {movimientos.map((movimiento) => (
-              <tr key={movimiento.id}>
-                <td>{movimiento.fecha.slice(0, 10)}</td>
-                <td style={{ textTransform: 'capitalize' }}>{movimiento.categoria}</td>
-                <td>{movimiento.descripcion ?? '—'}</td>
-                <td style={{ color: movimiento.tipo === 'ingreso' ? 'var(--color-exito)' : 'var(--color-peligro)' }}>
-                  {movimiento.tipo === 'ingreso' ? '+' : '−'}${Number(movimiento.valor).toFixed(2)}
-                </td>
-                <td>
-                  <button type="button" className="boton-secundario" onClick={() => abrirEditar(movimiento)}>
-                    Editar
-                  </button>
-                </td>
-              </tr>
+        <div className="filtro">
+          <label htmlFor="mov-propiedad">Propiedad</label>
+          <select id="mov-propiedad" value={propiedadId} onChange={(e) => actualizarParam('propiedad', e.target.value)}>
+            {opciones.datos.map((propiedad) => (
+              <option key={propiedad.id} value={propiedad.id}>
+                {propiedad.nombre}
+              </option>
             ))}
-          </tbody>
-        </table>
+          </select>
+        </div>
+        <div className="filtro">
+          <label htmlFor="mov-mes">Mes</label>
+          <input id="mov-mes" type="month" value={mes} onChange={(e) => e.target.value && actualizarParam('mes', e.target.value)} />
+        </div>
+        <IndicadorActualizando activo={consulta.actualizando} />
       </div>
 
-      {modalAbierto && (
-        <div className="modal-fondo" onClick={() => setModalAbierto(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{movimientoEdicion ? 'Editar valor del movimiento' : 'Nuevo movimiento'}</h2>
-            <form onSubmit={handleSubmit(guardarMovimiento)} noValidate>
-              {!movimientoEdicion && (
-                <>
-                  <div className="campo">
-                    <label htmlFor="tipo">Tipo *</label>
-                    <select id="tipo" {...register('tipo')}>
-                      <option value="ingreso">Ingreso</option>
-                      <option value="egreso">Egreso</option>
-                    </select>
-                  </div>
-                  <div className="campo">
-                    <label htmlFor="categoria">Categoría *</label>
-                    <select id="categoria" {...register('categoria')}>
-                      <option value="">Selecciona…</option>
-                      {catalogos?.categoriaMovimiento
-                        .filter((opcion) => opcion.tipo === tipoSeleccionado)
-                        .map((opcion) => (
-                          <option key={opcion.codigo} value={opcion.codigo}>
-                            {opcion.etiqueta}
-                          </option>
-                        ))}
-                    </select>
-                    {errors.categoria && <p className="campo-error">{errors.categoria.message}</p>}
-                  </div>
-                  <div className="campo">
-                    <label htmlFor="fecha">Fecha *</label>
-                    <input id="fecha" type="date" {...register('fecha')} />
-                    {errors.fecha && <p className="campo-error">{errors.fecha.message}</p>}
-                  </div>
-                  <div className="campo">
-                    <label htmlFor="descripcion">Descripción</label>
-                    <input id="descripcion" {...register('descripcion')} />
-                  </div>
-                </>
-              )}
-              <div className="campo">
-                <label htmlFor="valor">Valor *</label>
-                <input id="valor" type="number" step="0.01" {...register('valor')} />
-                {errors.valor && <p className="campo-error">{errors.valor.message}</p>}
-              </div>
+      {mesCerrado && (
+        <div className="aviso-banner aviso-banner--neutral" role="note">
+          <strong>Mes cerrado.</strong> {periodo} de {propiedadNombre} quedó en solo lectura: no se pueden registrar ni editar movimientos.
+        </div>
+      )}
 
-              {errorFormulario && <p className="campo-error">{errorFormulario}</p>}
-
-              <div className="modal__acciones">
-                <button type="button" className="boton-secundario" onClick={() => setModalAbierto(false)}>
-                  Cancelar
-                </button>
-                <button type="submit">Guardar</button>
-              </div>
-            </form>
+      <section aria-labelledby="mov-totales">
+        <h2 className="titulo-seccion" id="mov-totales">
+          Totales de {periodo} · {propiedadNombre}
+        </h2>
+        <div className="kpis">
+          <div className="kpi">
+            <span className="kpi__etiqueta">Ingresos</span>
+            <span className="kpi__valor cifra">{consulta.datos ? moneda(resumen.ingresos) : '—'}</span>
+          </div>
+          <div className="kpi">
+            <span className="kpi__etiqueta">Egresos</span>
+            <span className="kpi__valor cifra">{consulta.datos ? moneda(resumen.egresos) : '—'}</span>
+          </div>
+          <div className="kpi">
+            <span className="kpi__etiqueta">Saldo</span>
+            <span className={`kpi__valor cifra${resumen.saldo < 0 ? ' texto-peligro' : ''}`}>{consulta.datos ? moneda(resumen.saldo) : '—'}</span>
           </div>
         </div>
+      </section>
+
+      {consulta.cargandoInicial ? (
+        <EsqueletoTabla columnas={4} />
+      ) : consulta.error && !consulta.datos ? (
+        <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />
+      ) : movimientos.length === 0 ? (
+        <>
+          {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
+          <EstadoVacio
+            titulo={`Sin movimientos en ${periodo}`}
+            accion={
+              !mesCerrado && (
+                <button type="button" onClick={abrirAlta}>
+                  Registrar movimiento
+                </button>
+              )
+            }
+          >
+            No hay ingresos ni egresos registrados para {propiedadNombre} en este mes.
+          </EstadoVacio>
+        </>
+      ) : (
+        <>
+          {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
+          <div className={`tabla-contenedor${consulta.actualizando ? ' tabla-contenedor--actualizando' : ''}`}>
+            <table className="tabla tabla--responsiva">
+              <caption className="sr-only">
+                Movimientos de {propiedadNombre} en {periodo}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Categoría</th>
+                  <th scope="col" className="col-secundaria">
+                    Descripción
+                  </th>
+                  <th scope="col" className="cifra">
+                    Valor
+                  </th>
+                  <th scope="col">
+                    <span className="sr-only">Acciones</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {movimientos.map((movimiento) => (
+                  <tr key={movimiento.id}>
+                    <td>{fecha(movimiento.fecha)}</td>
+                    <td>
+                      {etiquetaCodigo(movimiento.categoria)}
+                      <span className="celda-detalle">{movimiento.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'}</span>
+                    </td>
+                    <td className="col-secundaria">{movimiento.descripcion ?? '—'}</td>
+                    <td className={`cifra ${movimiento.tipo === 'ingreso' ? 'texto-exito' : 'texto-peligro'}`}>
+                      {movimiento.tipo === 'ingreso' ? '+' : '−'}
+                      {moneda(movimiento.valor)}
+                    </td>
+                    <td className="celda-acciones">
+                      <button
+                        type="button"
+                        className="boton-secundario boton-pequeno"
+                        onClick={() => abrirEditar(movimiento)}
+                        disabled={mesCerrado}
+                        title={mesCerrado ? 'El mes está cerrado' : undefined}
+                      >
+                        Editar<span className="sr-only"> movimiento del {fecha(movimiento.fecha)}</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {modalAbierto && (
+        <Dialogo
+          titulo={movimientoEdicion ? 'Editar valor del movimiento' : 'Nuevo movimiento'}
+          descripcion={`${propiedadNombre} · ${periodo}`}
+          onCerrar={() => setModalAbierto(false)}
+          bloqueado={isSubmitting}
+        >
+          <form onSubmit={handleSubmit(guardarMovimiento)} noValidate>
+            {!movimientoEdicion && (
+              <>
+                <div className="campo">
+                  <label htmlFor="tipo">Tipo *</label>
+                  <select id="tipo" {...register('tipo')}>
+                    <option value="ingreso">Ingreso</option>
+                    <option value="egreso">Egreso</option>
+                  </select>
+                </div>
+                <div className="campo">
+                  <label htmlFor="categoria">Categoría *</label>
+                  <select {...propsCampo('categoria', errors.categoria)} {...register('categoria')}>
+                    <option value="">Selecciona…</option>
+                    {catalogos?.categoriaMovimiento
+                      .filter((opcion) => opcion.tipo === tipoSeleccionado)
+                      .map((opcion) => (
+                        <option key={opcion.codigo} value={opcion.codigo}>
+                          {opcion.etiqueta}
+                        </option>
+                      ))}
+                  </select>
+                  <ErrorCampo id="categoria" error={errors.categoria} />
+                </div>
+                <div className="campo">
+                  <label htmlFor="fecha">Fecha *</label>
+                  <input type="date" {...propsCampo('fecha', errors.fecha)} {...register('fecha')} />
+                  <ErrorCampo id="fecha" error={errors.fecha} />
+                </div>
+                <div className="campo">
+                  <label htmlFor="descripcion">Descripción</label>
+                  <input id="descripcion" {...register('descripcion')} />
+                </div>
+              </>
+            )}
+            {movimientoEdicion && (
+              <p className="modal__cuerpo-texto">
+                {movimientoEdicion.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de {etiquetaCodigo(movimientoEdicion.categoria).toLowerCase()} del{' '}
+                {fecha(movimientoEdicion.fecha)}. Valor actual: <strong className="cifra">{moneda(movimientoEdicion.valor)}</strong>.
+              </p>
+            )}
+            <div className="campo">
+              <label htmlFor="valor">{movimientoEdicion ? 'Nuevo valor (USD) *' : 'Valor (USD) *'}</label>
+              <input type="number" step="0.01" min="0" inputMode="decimal" {...propsCampo('valor', errors.valor)} {...register('valor')} />
+              <ErrorCampo id="valor" error={errors.valor} />
+            </div>
+
+            {errorFormulario && (
+              <p className="alerta alerta--error" role="alert">
+                {errorFormulario}
+              </p>
+            )}
+
+            <div className="modal__acciones">
+              <button type="button" className="boton-secundario" onClick={() => setModalAbierto(false)} disabled={isSubmitting}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+                {isSubmitting ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
+          </form>
+        </Dialogo>
       )}
     </div>
   )

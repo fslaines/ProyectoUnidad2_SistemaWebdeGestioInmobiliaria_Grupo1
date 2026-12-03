@@ -35,6 +35,13 @@ export async function listarPropiedades(filtros: FiltrosPropiedadInput) {
   return rows
 }
 
+// Solo id y nombre: lo que necesitan los selectores de movimientos, reportes, cierre e informes
+// para roles que operan sobre las propiedades sin administrarlas (p. ej. asistente).
+export async function listarOpcionesPropiedades() {
+  const { rows } = await pool.query('SELECT id, nombre FROM propiedad ORDER BY nombre ASC')
+  return rows as { id: string; nombre: string }[]
+}
+
 export async function obtenerPropiedad(id: string) {
   const { rows } = await pool.query('SELECT * FROM propiedad WHERE id = $1', [id])
   if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Propiedad no encontrada')

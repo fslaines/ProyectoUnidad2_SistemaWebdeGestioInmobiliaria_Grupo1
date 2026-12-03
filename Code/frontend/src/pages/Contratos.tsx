@@ -1,14 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { api } from '../api/cliente'
+import { CampoPdf } from '../components/CampoPdf'
+import { AvisoConfirmacion } from '../components/Confirmacion'
+import { Confirmacion, Dialogo } from '../components/Dialogo'
+import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
+import { EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { Icono } from '../components/Icono'
 import { useCatalogos } from '../hooks/useCatalogos'
-
-interface Propiedad {
-  id: string
-  nombre: string
-}
+import { useConfirmacion } from '../hooks/useConfirmacion'
+import { useConsulta } from '../hooks/useConsulta'
+import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
+import { diasHasta, etiquetaCodigo, fecha, mensajeError, porcentaje, textoDiasRestantes } from '../lib/formato'
 
 interface Contrato {
   id: string
@@ -29,38 +35,89 @@ interface Alerta {
   fecha_vencimiento: string
 }
 
-const ETIQUETA_ESTADO: Record<Contrato['estado'], string> = {
-  vigente: 'etiqueta--activo',
-  vencido: 'etiqueta--inactivo',
-  terminado: 'etiqueta--neutral',
+const ETIQUETA_ESTADO: Record<Contrato['estado'], { clase: string; texto: string }> = {
+  vigente: { clase: 'etiqueta--activo', texto: 'Vigente' },
+  vencido: { clase: 'etiqueta--inactivo', texto: 'Vencido' },
+  terminado: { clase: 'etiqueta--neutral', texto: 'Terminado' },
 }
 
-const esquemaContrato = z.object({
-  propiedad_id: z.string().min(1, 'Selecciona una propiedad'),
-  tipo: z.enum(['arrendamiento', 'administracion', 'anticresis']),
-  fecha_firma: z.string().min(1, 'Obligatoria'),
-  fecha_inicio: z.string().min(1, 'Obligatoria'),
-  fecha_vencimiento: z.string().min(1, 'Obligatoria'),
-  garantia: z.coerce.number().min(0).default(0),
-  porcentaje_comision: z.string().optional(),
-  dias_aviso: z.string().optional(),
-  inquilino_nombre: z.string().optional(),
-  inquilino_cedula: z.string().optional(),
-  inquilino_telefono: z.string().optional(),
-  inquilino_email: z.string().optional(),
-})
+const esquemaContrato = z
+  .object({
+    propiedad_id: z.string().min(1, 'Selecciona una propiedad'),
+    tipo: z.enum(['arrendamiento', 'administracion', 'anticresis']),
+    fecha_firma: z.string().min(1, 'La fecha de firma es obligatoria'),
+    fecha_inicio: z.string().min(1, 'La fecha de inicio es obligatoria'),
+    fecha_vencimiento: z.string().min(1, 'La fecha de vencimiento es obligatoria'),
+    garantia: z.coerce.number({ message: 'Ingresa un número' }).min(0, 'No puede ser negativa').default(0),
+    porcentaje_comision: z.string().optional(),
+    dias_aviso: z.string().optional(),
+    inquilino_nombre: z.string().optional(),
+    inquilino_cedula: z.string().optional(),
+    inquilino_telefono: z.string().optional(),
+    inquilino_email: z.string().optional(),
+  })
+  .refine((d) => !d.fecha_inicio || !d.fecha_vencimiento || d.fecha_vencimiento > d.fecha_inicio, {
+    message: 'Debe ser posterior a la fecha de inicio',
+    path: ['fecha_vencimiento'],
+  })
+  .refine((d) => d.tipo !== 'administracion' || !!d.porcentaje_comision, {
+    message: 'Selecciona el porcentaje de comisión',
+    path: ['porcentaje_comision'],
+  })
 
 type FormularioContrato = z.output<typeof esquemaContrato>
 type FormularioContratoEntrada = z.input<typeof esquemaContrato>
 
 export function Contratos() {
   const catalogos = useCatalogos()
-  const [propiedades, setPropiedades] = useState<Propiedad[]>([])
-  const [contratos, setContratos] = useState<Contrato[]>([])
-  const [alertas, setAlertas] = useState<Alerta[]>([])
-  const [cargando, setCargando] = useState(true)
+  const [params, setParams] = useSearchParams()
+  const soloPorVencer = params.get('filtro') === 'por-vencer'
+  const contratoResaltado = params.get('contrato')
+  const opcionesPropiedades = useOpcionesPropiedades()
+
+  const consulta = useConsulta(async () => {
+    const [resContratos, resAlertas] = await Promise.all([
+      api.get<Contrato[]>('/contratos'),
+      api.get<Alerta[]>('/alertas/contratos'),
+    ])
+    return { contratos: resContratos.data, alertas: resAlertas.data }
+  }, [])
+  const contratos = useMemo(() => consulta.datos?.contratos ?? [], [consulta.datos])
+  const alertas = useMemo(() => consulta.datos?.alertas ?? [], [consulta.datos])
+  const idsAlerta = useMemo(() => new Set(alertas.map((a) => a.id)), [alertas])
+  const visibles = soloPorVencer ? contratos.filter((c) => idsAlerta.has(c.id)) : contratos
+
+  const { mensaje: confirmacion, confirmar } = useConfirmacion()
+
+  // Abre (resalta, desplaza y enfoca) el contrato indicado por el aviso o por el Resumen.
+  const filasRef = useRef(new Map<string, HTMLTableRowElement>())
+  useEffect(() => {
+    if (!contratoResaltado || !consulta.datos) return
+    const fila = filasRef.current.get(contratoResaltado)
+    if (!fila) return
+    fila.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    fila.focus({ preventScroll: true })
+  }, [contratoResaltado, consulta.datos])
+
+  function abrirDesdeAviso(id: string) {
+    setParams(
+      (actual) => {
+        const siguiente = new URLSearchParams(actual)
+        siguiente.set('contrato', id)
+        return siguiente
+      },
+      { replace: true },
+    )
+  }
+
+  function alternarFiltro(porVencer: boolean) {
+    setParams(porVencer ? { filtro: 'por-vencer' } : {}, { replace: true })
+  }
+
+  // ---------- Alta ----------
   const [modalAbierto, setModalAbierto] = useState(false)
   const [archivo, setArchivo] = useState<File | null>(null)
+  const [errorArchivo, setErrorArchivo] = useState<string | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
 
   const {
@@ -68,29 +125,13 @@ export function Contratos() {
     handleSubmit,
     reset,
     watch,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<FormularioContratoEntrada, unknown, FormularioContrato>({ resolver: zodResolver(esquemaContrato) })
   const tipoSeleccionado = watch('tipo')
 
-  async function cargarDatos() {
-    setCargando(true)
-    const [resPropiedades, resContratos, resAlertas] = await Promise.all([
-      api.get<Propiedad[]>('/propiedades'),
-      api.get<Contrato[]>('/contratos'),
-      api.get<Alerta[]>('/alertas/contratos'),
-    ])
-    setPropiedades(resPropiedades.data)
-    setContratos(resContratos.data)
-    setAlertas(resAlertas.data)
-    setCargando(false)
-  }
-
-  useEffect(() => {
-    cargarDatos()
-  }, [])
-
   function abrirAlta() {
     setErrorFormulario(null)
+    setErrorArchivo(null)
     setArchivo(null)
     reset({
       propiedad_id: '',
@@ -112,7 +153,7 @@ export function Contratos() {
   async function guardarContrato(datos: FormularioContrato) {
     setErrorFormulario(null)
     if (!archivo) {
-      setErrorFormulario('Debes adjuntar el contrato en PDF')
+      setErrorArchivo('Adjunta el contrato firmado en PDF.')
       return
     }
 
@@ -125,109 +166,262 @@ export function Contratos() {
     try {
       await api.post('/contratos', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
       setModalAbierto(false)
-      await cargarDatos()
+      const nombre = opcionesPropiedades.datos?.find((p) => p.id === datos.propiedad_id)?.nombre
+      confirmar(`Contrato${nombre ? ` de «${nombre}»` : ''} registrado.`)
+      await consulta.recargar()
     } catch (error) {
-      const mensaje =
-        (error as { response?: { data?: { mensaje?: string } } }).response?.data?.mensaje ?? 'No se pudo guardar'
-      setErrorFormulario(mensaje)
+      const mensaje = mensajeError(error, 'No se pudo guardar el contrato.')
+      if (/pdf/i.test(mensaje)) setErrorArchivo(mensaje)
+      else setErrorFormulario(mensaje)
     }
   }
 
+  // ---------- PDF ----------
+  const [errorDescarga, setErrorDescarga] = useState<string | null>(null)
   async function descargarPdf(contrato: Contrato) {
-    const respuesta = await api.get(`/contratos/${contrato.id}/pdf`, { responseType: 'blob' })
-    const url = URL.createObjectURL(respuesta.data as Blob)
-    const enlace = document.createElement('a')
-    enlace.href = url
-    enlace.download = `contrato-${contrato.propiedad_nombre}.pdf`
-    enlace.click()
-    URL.revokeObjectURL(url)
+    setErrorDescarga(null)
+    try {
+      const respuesta = await api.get(`/contratos/${contrato.id}/pdf`, { responseType: 'blob' })
+      const url = URL.createObjectURL(respuesta.data as Blob)
+      const enlace = document.createElement('a')
+      enlace.href = url
+      enlace.download = `contrato-${contrato.propiedad_nombre}.pdf`
+      enlace.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      setErrorDescarga(mensajeError(error, `No se pudo descargar el PDF de «${contrato.propiedad_nombre}».`))
+    }
   }
 
-  async function terminarContrato(contrato: Contrato) {
-    await api.patch(`/contratos/${contrato.id}/terminar`)
-    await cargarDatos()
-  }
+  // ---------- Terminar ----------
+  const [contratoTerminar, setContratoTerminar] = useState<Contrato | null>(null)
+  const [terminando, setTerminando] = useState(false)
+  const [errorTerminar, setErrorTerminar] = useState<string | null>(null)
 
-  if (cargando) return <p>Cargando…</p>
+  async function confirmarTerminar() {
+    if (!contratoTerminar) return
+    setTerminando(true)
+    setErrorTerminar(null)
+    try {
+      await api.patch(`/contratos/${contratoTerminar.id}/terminar`)
+      confirmar(`Contrato de «${contratoTerminar.propiedad_nombre}» terminado.`)
+      setContratoTerminar(null)
+      await consulta.recargar()
+    } catch (error) {
+      setErrorTerminar(mensajeError(error, 'No se pudo terminar el contrato.'))
+    } finally {
+      setTerminando(false)
+    }
+  }
 
   return (
-    <div>
+    <div className="pagina">
       <div className="encabezado-pagina">
         <h1>Contratos</h1>
         <button type="button" onClick={abrirAlta}>
-          Nuevo contrato
+          <Icono nombre="mas" /> Nuevo contrato
         </button>
       </div>
 
-      {alertas.length > 0 && (
-        <div className="aviso-banner">
-          <strong>Contratos por vencer</strong>
-          <ul>
-            {alertas.map((alerta) => (
-              <li key={alerta.id}>
-                {alerta.propiedad_nombre}: vence el {alerta.fecha_vencimiento.slice(0, 10)}
-              </li>
-            ))}
-          </ul>
-        </div>
+      <AvisoConfirmacion mensaje={confirmacion} />
+      {errorDescarga && (
+        <p className="alerta alerta--error" role="alert">
+          {errorDescarga}
+        </p>
       )}
 
-      <div className="tabla-contenedor">
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Propiedad</th>
-              <th>Tipo</th>
-              <th>Inquilino</th>
-              <th>Vencimiento</th>
-              <th>Comisión</th>
-              <th>Estado</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {contratos.map((contrato) => (
-              <tr key={contrato.id}>
-                <td>{contrato.propiedad_nombre}</td>
-                <td style={{ textTransform: 'capitalize' }}>{contrato.tipo}</td>
-                <td>{contrato.inquilino_nombre ?? '—'}</td>
-                <td>{contrato.fecha_vencimiento.slice(0, 10)}</td>
-                <td>{contrato.porcentaje_comision ? `${contrato.porcentaje_comision}%` : '—'}</td>
-                <td>
-                  <span className={`etiqueta ${ETIQUETA_ESTADO[contrato.estado]}`}>{contrato.estado}</span>
-                </td>
-                <td style={{ display: 'flex', gap: 6 }}>
-                  <button type="button" className="boton-secundario" onClick={() => descargarPdf(contrato)}>
-                    PDF
+      {alertas.length > 0 && (
+        <section className="aviso-banner" aria-labelledby="titulo-por-vencer">
+          <div className="aviso-banner__titulo">
+            <Icono nombre="alerta" />
+            <h2 id="titulo-por-vencer">
+              {alertas.length === 1 ? '1 contrato requiere atención' : `${alertas.length} contratos requieren atención`}
+            </h2>
+          </div>
+          <ul className="lista-avisos">
+            {alertas.map((alerta) => {
+              const dias = diasHasta(alerta.fecha_vencimiento)
+              return (
+                <li key={alerta.id} className="lista-avisos__item">
+                  <div>
+                    <strong>{alerta.propiedad_nombre}</strong>
+                    <span className="texto-suave"> · vence el {fecha(alerta.fecha_vencimiento)}</span>
+                  </div>
+                  <span className={`etiqueta ${dias < 0 ? 'etiqueta--inactivo' : 'etiqueta--advertencia'}`}>
+                    {textoDiasRestantes(dias)}
+                  </span>
+                  <button type="button" className="boton-enlace lista-avisos__accion" onClick={() => abrirDesdeAviso(alerta.id)}>
+                    Ver contrato<span className="sr-only"> de {alerta.propiedad_nombre}</span>
                   </button>
-                  {contrato.estado !== 'terminado' && (
-                    <button type="button" className="boton-secundario" onClick={() => terminarContrato(contrato)}>
-                      Terminar
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      <div className="filtros" role="group" aria-label="Mostrar">
+        <div className="segmentado">
+          <button type="button" className={!soloPorVencer ? 'segmentado__activo' : ''} aria-pressed={!soloPorVencer} onClick={() => alternarFiltro(false)}>
+            Todos
+          </button>
+          <button type="button" className={soloPorVencer ? 'segmentado__activo' : ''} aria-pressed={soloPorVencer} onClick={() => alternarFiltro(true)}>
+            Por vencer
+          </button>
+        </div>
+        <IndicadorActualizando activo={consulta.actualizando} />
       </div>
 
+      {consulta.cargandoInicial ? (
+        <EsqueletoTabla columnas={5} />
+      ) : consulta.error && !consulta.datos ? (
+        <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />
+      ) : contratos.length === 0 ? (
+        <EstadoVacio
+          titulo="Todavía no hay contratos"
+          accion={
+            <button type="button" onClick={abrirAlta}>
+              Registrar el primer contrato
+            </button>
+          }
+        >
+          Registra un contrato con su PDF firmado para recibir avisos antes de su vencimiento.
+        </EstadoVacio>
+      ) : visibles.length === 0 ? (
+        <EstadoVacio
+          titulo="Ningún contrato está por vencer"
+          accion={
+            <button type="button" className="boton-secundario" onClick={() => alternarFiltro(false)}>
+              Ver todos los contratos
+            </button>
+          }
+        >
+          Ningún contrato está dentro de su plazo de aviso.
+        </EstadoVacio>
+      ) : (
+        <>
+          {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
+          <div className="tabla-contenedor">
+            <table className="tabla tabla--responsiva">
+              <caption className="sr-only">{soloPorVencer ? 'Contratos por vencer' : 'Todos los contratos'}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Propiedad</th>
+                  <th scope="col" className="col-secundaria">
+                    Tipo
+                  </th>
+                  <th scope="col" className="col-secundaria">
+                    Inquilino
+                  </th>
+                  <th scope="col">Vencimiento</th>
+                  <th scope="col" className="col-secundaria cifra">
+                    Comisión
+                  </th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">
+                    <span className="sr-only">Acciones</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibles.map((contrato) => {
+                  const dias = diasHasta(contrato.fecha_vencimiento)
+                  const enAviso = idsAlerta.has(contrato.id)
+                  return (
+                    <tr
+                      key={contrato.id}
+                      ref={(nodo) => {
+                        if (nodo) filasRef.current.set(contrato.id, nodo)
+                        else filasRef.current.delete(contrato.id)
+                      }}
+                      tabIndex={contratoResaltado === contrato.id ? -1 : undefined}
+                      className={contratoResaltado === contrato.id ? 'fila--resaltada' : undefined}
+                      aria-current={contratoResaltado === contrato.id ? 'true' : undefined}
+                    >
+                      <td>
+                        <strong className="celda-principal">{contrato.propiedad_nombre}</strong>
+                        <span className="celda-detalle-movil">{etiquetaCodigo(contrato.tipo)}</span>
+                      </td>
+                      <td className="col-secundaria">{etiquetaCodigo(contrato.tipo)}</td>
+                      <td className="col-secundaria">{contrato.inquilino_nombre ?? '—'}</td>
+                      <td>
+                        {fecha(contrato.fecha_vencimiento)}
+                        {enAviso && contrato.estado !== 'terminado' && (
+                          <span className="celda-detalle">{textoDiasRestantes(dias)}</span>
+                        )}
+                      </td>
+                      <td className="col-secundaria cifra">
+                        {contrato.porcentaje_comision ? porcentaje(contrato.porcentaje_comision) : '—'}
+                      </td>
+                      <td>
+                        <span className={`etiqueta ${ETIQUETA_ESTADO[contrato.estado].clase}`}>{ETIQUETA_ESTADO[contrato.estado].texto}</span>
+                      </td>
+                      <td className="celda-acciones">
+                        <div className="acciones-fila">
+                          <button type="button" className="boton-secundario boton-pequeno" onClick={() => descargarPdf(contrato)}>
+                            PDF<span className="sr-only"> del contrato de {contrato.propiedad_nombre}</span>
+                          </button>
+                          {contrato.estado !== 'terminado' && (
+                            <button
+                              type="button"
+                              className="boton-secundario boton-pequeno"
+                              onClick={() => {
+                                setErrorTerminar(null)
+                                setContratoTerminar(contrato)
+                              }}
+                            >
+                              Terminar<span className="sr-only"> contrato de {contrato.propiedad_nombre}</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {contratoTerminar && (
+        <Confirmacion
+          titulo="¿Terminar este contrato?"
+          textoConfirmar="Terminar contrato"
+          peligro
+          procesando={terminando}
+          error={errorTerminar}
+          onConfirmar={confirmarTerminar}
+          onCancelar={() => setContratoTerminar(null)}
+        >
+          <p>
+            Contrato de <strong>{etiquetaCodigo(contratoTerminar.tipo).toLowerCase()}</strong> de{' '}
+            <strong>{contratoTerminar.propiedad_nombre}</strong>
+            {contratoTerminar.inquilino_nombre ? ` con ${contratoTerminar.inquilino_nombre}` : ''}, con vencimiento el{' '}
+            {fecha(contratoTerminar.fecha_vencimiento)}.
+          </p>
+          <p>
+            Quedará marcado como <strong>terminado</strong>, dejará de generar avisos de vencimiento y no se puede
+            reactivar desde la aplicación. El PDF seguirá disponible.
+          </p>
+        </Confirmacion>
+      )}
+
       {modalAbierto && (
-        <div className="modal-fondo" onClick={() => setModalAbierto(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Nuevo contrato</h2>
-            <form onSubmit={handleSubmit(guardarContrato)} noValidate>
+        <Dialogo titulo="Nuevo contrato" onCerrar={() => setModalAbierto(false)} bloqueado={isSubmitting} ancho="amplio">
+          <form onSubmit={handleSubmit(guardarContrato)} noValidate>
+            <div className="rejilla-formulario">
               <div className="campo">
                 <label htmlFor="propiedad_id">Propiedad *</label>
-                <select id="propiedad_id" {...register('propiedad_id')}>
-                  <option value="">Selecciona…</option>
-                  {propiedades.map((propiedad) => (
+                <select {...propsCampo('propiedad_id', errors.propiedad_id)} {...register('propiedad_id')}>
+                  <option value="">{opcionesPropiedades.cargandoInicial ? 'Cargando…' : 'Selecciona…'}</option>
+                  {opcionesPropiedades.datos?.map((propiedad) => (
                     <option key={propiedad.id} value={propiedad.id}>
                       {propiedad.nombre}
                     </option>
                   ))}
                 </select>
-                {errors.propiedad_id && <p className="campo-error">{errors.propiedad_id.message}</p>}
+                <ErrorCampo id="propiedad_id" error={errors.propiedad_id ?? opcionesPropiedades.error} />
               </div>
 
               <div className="campo">
@@ -243,37 +437,42 @@ export function Contratos() {
 
               <div className="campo">
                 <label htmlFor="fecha_firma">Fecha de firma *</label>
-                <input id="fecha_firma" type="date" {...register('fecha_firma')} />
-                {errors.fecha_firma && <p className="campo-error">{errors.fecha_firma.message}</p>}
+                <input type="date" {...propsCampo('fecha_firma', errors.fecha_firma)} {...register('fecha_firma')} />
+                <ErrorCampo id="fecha_firma" error={errors.fecha_firma} />
               </div>
               <div className="campo">
                 <label htmlFor="fecha_inicio">Fecha de inicio *</label>
-                <input id="fecha_inicio" type="date" {...register('fecha_inicio')} />
-                {errors.fecha_inicio && <p className="campo-error">{errors.fecha_inicio.message}</p>}
+                <input type="date" {...propsCampo('fecha_inicio', errors.fecha_inicio)} {...register('fecha_inicio')} />
+                <ErrorCampo id="fecha_inicio" error={errors.fecha_inicio} />
               </div>
               <div className="campo">
                 <label htmlFor="fecha_vencimiento">Fecha de vencimiento *</label>
-                <input id="fecha_vencimiento" type="date" {...register('fecha_vencimiento')} />
-                {errors.fecha_vencimiento && <p className="campo-error">{errors.fecha_vencimiento.message}</p>}
+                <input type="date" {...propsCampo('fecha_vencimiento', errors.fecha_vencimiento)} {...register('fecha_vencimiento')} />
+                <ErrorCampo id="fecha_vencimiento" error={errors.fecha_vencimiento} />
               </div>
               <div className="campo">
-                <label htmlFor="garantia">Garantía</label>
-                <input id="garantia" type="number" step="0.01" {...register('garantia')} />
+                <label htmlFor="garantia">Garantía (USD)</label>
+                <input type="number" step="0.01" min="0" inputMode="decimal" {...propsCampo('garantia', errors.garantia)} {...register('garantia')} />
+                <ErrorCampo id="garantia" error={errors.garantia} />
               </div>
               <div className="campo">
-                <label htmlFor="dias_aviso">Días de aviso de vencimiento</label>
-                <input id="dias_aviso" type="number" {...register('dias_aviso')} />
+                <label htmlFor="dias_aviso">Días de aviso antes del vencimiento</label>
+                <input id="dias_aviso" type="number" min="0" inputMode="numeric" aria-describedby="dias_aviso-ayuda" {...register('dias_aviso')} />
+                <p className="campo-ayuda" id="dias_aviso-ayuda">
+                  Sin este dato, el contrato no aparecerá en los avisos de vencimiento.
+                </p>
               </div>
 
               {tipoSeleccionado === 'administracion' && (
                 <div className="campo">
                   <label htmlFor="porcentaje_comision">Porcentaje de comisión *</label>
-                  <select id="porcentaje_comision" {...register('porcentaje_comision')}>
+                  <select {...propsCampo('porcentaje_comision', errors.porcentaje_comision)} {...register('porcentaje_comision')}>
                     <option value="">Selecciona…</option>
-                    <option value="20">20%</option>
-                    <option value="25">25%</option>
-                    <option value="30">30%</option>
+                    <option value="20">{porcentaje(20)}</option>
+                    <option value="25">{porcentaje(25)}</option>
+                    <option value="30">{porcentaje(30)}</option>
                   </select>
+                  <ErrorCampo id="porcentaje_comision" error={errors.porcentaje_comision} />
                 </div>
               )}
 
@@ -281,36 +480,43 @@ export function Contratos() {
                 <>
                   <div className="campo">
                     <label htmlFor="inquilino_nombre">Nombre del inquilino</label>
-                    <input id="inquilino_nombre" {...register('inquilino_nombre')} />
+                    <input id="inquilino_nombre" autoComplete="off" {...register('inquilino_nombre')} />
                   </div>
                   <div className="campo">
                     <label htmlFor="inquilino_cedula">Cédula del inquilino</label>
-                    <input id="inquilino_cedula" {...register('inquilino_cedula')} />
+                    <input id="inquilino_cedula" inputMode="numeric" autoComplete="off" {...register('inquilino_cedula')} />
                   </div>
                 </>
               )}
+            </div>
 
-              <div className="campo">
-                <label htmlFor="pdf">Contrato en PDF *</label>
-                <input
-                  id="pdf"
-                  type="file"
-                  accept="application/pdf"
-                  onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
-                />
-              </div>
+            <CampoPdf
+              etiqueta="Contrato firmado (PDF)"
+              obligatorio
+              archivo={archivo}
+              error={errorArchivo}
+              onCambio={(nuevo, problema) => {
+                setArchivo(nuevo)
+                setErrorArchivo(problema)
+              }}
+            />
 
-              {errorFormulario && <p className="campo-error">{errorFormulario}</p>}
+            {errorFormulario && (
+              <p className="alerta alerta--error" role="alert">
+                {errorFormulario}
+              </p>
+            )}
 
-              <div className="modal__acciones">
-                <button type="button" className="boton-secundario" onClick={() => setModalAbierto(false)}>
-                  Cancelar
-                </button>
-                <button type="submit">Guardar</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal__acciones">
+              <button type="button" className="boton-secundario" onClick={() => setModalAbierto(false)} disabled={isSubmitting}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+                {isSubmitting ? 'Guardando…' : 'Guardar contrato'}
+              </button>
+            </div>
+          </form>
+        </Dialogo>
       )}
     </div>
   )

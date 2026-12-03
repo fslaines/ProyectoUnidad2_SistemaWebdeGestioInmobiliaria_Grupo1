@@ -9,10 +9,15 @@ import {
   cambiarModalidad,
   crearPropiedad,
   editarPropiedad,
+  listarOpcionesPropiedades,
   listarPropiedades,
   obtenerHistorialModalidad,
   obtenerPropiedad,
 } from './service.js'
+
+export const opciones = envolverAsync(async (_req, res) => {
+  res.json(await listarOpcionesPropiedades())
+})
 
 export const listar = envolverAsync(async (req, res) => {
   const filtros = filtrosPropiedadSchema.parse(req.query)

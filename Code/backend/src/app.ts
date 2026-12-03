@@ -3,10 +3,14 @@ import { pool } from './db.js'
 import { manejadorErrores, noEncontrado } from './middlewares/errores.js'
 import { rutasAuth } from './modules/auth/routes.js'
 import { rutasCatalogos } from './modules/catalogos/routes.js'
+import { rutasCierre } from './modules/cierre/routes.js'
 import { rutasAlertas, rutasContratos } from './modules/contratos/routes.js'
+import { rutasInformes } from './modules/informes/routes.js'
 import { rutasInventario } from './modules/inventario/routes.js'
 import { rutasMovimientos } from './modules/movimientos/routes.js'
+import { rutasNovedades } from './modules/novedades/routes.js'
 import { rutasPropiedades } from './modules/propiedades/routes.js'
+import { rutasReportes } from './modules/reportes/routes.js'
 import { rutasRoles } from './modules/roles/routes.js'
 import { rutasUsuarios } from './modules/usuarios/routes.js'
 
@@ -36,6 +40,10 @@ app.use('/api/propiedades', rutasPropiedades)
 app.use('/api/contratos', rutasContratos)
 app.use('/api/inventario', rutasInventario)
 app.use('/api/movimientos', rutasMovimientos)
+app.use('/api/informes', rutasInformes)
+app.use('/api/novedades', rutasNovedades)
+app.use('/api/reportes', rutasReportes)
+app.use('/api/cierre', rutasCierre)
 app.use('/api/alertas', rutasAlertas)
 
 app.use('/api', noEncontrado)

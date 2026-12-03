@@ -24,7 +24,7 @@ export interface Sesion {
 interface ValorAuthContext {
   sesion: Sesion | null
   cargando: boolean
-  iniciarSesion: (email: string, clave: string) => Promise<void>
+  iniciarSesion: (email: string, clave: string, captcha: string) => Promise<Sesion>
   cerrarSesion: () => void
 }
 
@@ -57,10 +57,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cargarSesion()
   }, [])
 
-  async function iniciarSesion(email: string, clave: string) {
-    const { data } = await api.post('/auth/login', { email, clave })
+  async function iniciarSesion(email: string, clave: string, captcha: string) {
+    const { data } = await api.post('/auth/login', { email, clave, captcha })
     sessionStorage.setItem('token', data.token)
-    setSesion({ nombre: data.nombre, rol: data.rol, permisos: data.permisos })
+    const nueva: Sesion = { nombre: data.nombre, rol: data.rol, permisos: data.permisos }
+    setSesion(nueva)
+    return nueva
   }
 
   function cerrarSesion() {
