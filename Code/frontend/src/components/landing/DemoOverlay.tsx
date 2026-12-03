@@ -18,17 +18,17 @@ const MES_ACTUAL = MESES_DEMO[MESES_DEMO.length - 1]
 const PASOS: { corto: string; titulo: string; descripcion: string }[] = [
   {
     corto: 'Ocupación',
-    titulo: 'El resumen avisa que un contrato está por vencer',
+    titulo: '1 · Detectas el contrato que vence',
     descripcion: `De 4 inmuebles, 3 están rentados. En la lista aparece ${PROPIEDAD_FOCO.nombre} con el aviso «vence en ${DIAS_PARA_VENCER} días».`,
   },
   {
     corto: 'Vencimientos',
-    titulo: 'La ficha muestra qué propiedad es y cuándo vence',
+    titulo: '2 · Abres su ficha: qué propiedad es y cuándo vence',
     descripcion: `Contrato de ${CONTRATO_FOCO.tipo.toLowerCase()} de ${PROPIEDAD_FOCO.nombre} (${PROPIEDAD_FOCO.ubicacion}), vence el ${fecha(CONTRATO_FOCO.vencimiento)}.`,
   },
   {
     corto: 'Saldo',
-    titulo: 'Ingresos, egresos y saldo del mes de esa propiedad',
+    titulo: '3 · Consultas el saldo del mes de esa propiedad',
     descripcion: `En ${nombreMes(MES_ACTUAL.mes)}: ingresos ${moneda(MES_ACTUAL.ingresos)}, egresos ${moneda(MES_ACTUAL.egresos)}, saldo ${moneda(MES_ACTUAL.ingresos - MES_ACTUAL.egresos)}.`,
   },
 ]

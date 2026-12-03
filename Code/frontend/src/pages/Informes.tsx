@@ -1,16 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { api } from '../api/cliente'
-import { EsqueletoTabla, EstadoError } from '../components/Estados'
+import { CampoPdf } from '../components/CampoPdf'
+import { AvisoConfirmacion } from '../components/Confirmacion'
+import { Dialogo } from '../components/Dialogo'
+import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
+import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { Icono } from '../components/Icono'
 import { useCatalogos } from '../hooks/useCatalogos'
-import { mensajeError } from '../lib/formato'
-
-interface Propiedad {
-  id: string
-  nombre: string
-}
+import { useConfirmacion } from '../hooks/useConfirmacion'
+import { useConsulta } from '../hooks/useConsulta'
+import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
+import { etiquetaCodigo, mensajeError, mes as nombreMes, mesActual, moneda, porcentaje } from '../lib/formato'
 
 interface Informe {
   id: string
@@ -34,11 +38,9 @@ interface ContratoAdministracion {
   porcentaje_comision: string | null
 }
 
-const mesActual = new Date().toISOString().slice(0, 7)
-
 const esquemaInforme = z.object({
   mes: z.string().min(1, 'El mes es obligatorio'),
-  ingreso_bruto: z.coerce.number().positive('El ingreso bruto debe ser mayor a 0'),
+  ingreso_bruto: z.coerce.number({ message: 'Ingresa un número' }).positive('El ingreso bruto debe ser mayor a 0'),
 })
 type FormularioInforme = z.output<typeof esquemaInforme>
 type FormularioInformeEntrada = z.input<typeof esquemaInforme>
@@ -46,100 +48,88 @@ type FormularioInformeEntrada = z.input<typeof esquemaInforme>
 const esquemaNovedad = z.object({
   mes: z.string().min(1, 'El mes es obligatorio'),
   tipo: z.string().min(1, 'Selecciona un tipo'),
-  descripcion: z.string().min(1, 'La descripción es obligatoria'),
-  costo: z.coerce.number().min(0).default(0),
+  descripcion: z.string().trim().min(1, 'La descripción es obligatoria'),
+  costo: z.coerce.number({ message: 'Ingresa un número' }).min(0, 'No puede ser negativo').default(0),
 })
 type FormularioNovedad = z.output<typeof esquemaNovedad>
 type FormularioNovedadEntrada = z.input<typeof esquemaNovedad>
 
+const textoMes = (valor: string | null | undefined) => (valor ? nombreMes(valor.slice(0, 7)) : '—')
+
 export function Informes() {
   const catalogos = useCatalogos()
-  const [propiedades, setPropiedades] = useState<Propiedad[]>([])
-  const [propiedadId, setPropiedadId] = useState('')
-  const [cargandoPropiedades, setCargandoPropiedades] = useState(true)
+  const opciones = useOpcionesPropiedades()
+  const [params, setParams] = useSearchParams()
+  const propiedadId = params.get('propiedad') || opciones.datos?.[0]?.id || ''
+  const propiedadNombre = opciones.datos?.find((p) => p.id === propiedadId)?.nombre ?? ''
 
-  const [informes, setInformes] = useState<Informe[]>([])
-  const [novedades, setNovedades] = useState<Novedad[]>([])
-  const [porcentajeVigente, setPorcentajeVigente] = useState<number | null>(null)
-  const [mesCerrado, setMesCerrado] = useState(false)
+  const consulta = useConsulta(
+    async () => {
+      const [resInformes, resNovedades, porcentajeVigente] = await Promise.all([
+        api.get<Informe[]>('/informes', { params: { propiedad_id: propiedadId } }),
+        api.get<Novedad[]>('/novedades', { params: { propiedad_id: propiedadId } }),
+        // Informativo: si el rol no tiene permiso de contratos, la comisión se calcula en el servidor igual.
+        api
+          .get<ContratoAdministracion[]>('/contratos', { params: { propiedad_id: propiedadId } })
+          .then((r) => {
+            const vigente = r.data.find((c) => c.tipo === 'administracion' && c.estado !== 'terminado')
+            return vigente?.porcentaje_comision ? Number(vigente.porcentaje_comision) : null
+          })
+          .catch(() => undefined),
+      ])
+      return { informes: resInformes.data, novedades: resNovedades.data, porcentajeVigente }
+    },
+    [propiedadId],
+    { activa: !!propiedadId },
+  )
+  const informes = consulta.datos?.informes ?? []
+  const novedades = consulta.datos?.novedades ?? []
+  const porcentajeVigente = consulta.datos?.porcentajeVigente
 
-  const [modalInformeAbierto, setModalInformeAbierto] = useState(false)
+  const { mensaje: confirmacion, confirmar } = useConfirmacion()
+
+  // ---------- Informe ----------
+  const [modalInforme, setModalInforme] = useState(false)
   const [archivo, setArchivo] = useState<File | null>(null)
+  const [errorArchivo, setErrorArchivo] = useState<string | null>(null)
   const [errorInforme, setErrorInforme] = useState<string | null>(null)
-
-  const [modalNovedadAbierto, setModalNovedadAbierto] = useState(false)
-  const [errorNovedad, setErrorNovedad] = useState<string | null>(null)
-
-  const [errorCarga, setErrorCarga] = useState<string | null>(null)
-  const [intentoCarga, setIntentoCarga] = useState(0)
-
-  useEffect(() => {
-    setCargandoPropiedades(true)
-    setErrorCarga(null)
-    api
-      .get<Propiedad[]>('/propiedades/opciones')
-      .then((respuesta) => {
-        const ordenadas = [...respuesta.data].sort((a, b) => a.nombre.localeCompare(b.nombre))
-        setPropiedades(ordenadas)
-        if (ordenadas[0]) setPropiedadId((actual) => actual || ordenadas[0].id)
-      })
-      .catch((error) => setErrorCarga(mensajeError(error, 'No se pudieron cargar las propiedades.')))
-      .finally(() => setCargandoPropiedades(false))
-  }, [intentoCarga])
-
-  async function cargarDatos() {
-    if (!propiedadId) return
-    const [resInformes, resNovedades, resContratos] = await Promise.all([
-      api.get<Informe[]>('/informes', { params: { propiedad_id: propiedadId } }),
-      api.get<Novedad[]>('/novedades', { params: { propiedad_id: propiedadId } }),
-      api.get<ContratoAdministracion[]>('/contratos', { params: { propiedad_id: propiedadId } }),
-    ])
-    setInformes(resInformes.data)
-    setNovedades(resNovedades.data)
-    const administracion = resContratos.data.find((c) => c.tipo === 'administracion' && c.estado !== 'terminado')
-    setPorcentajeVigente(administracion?.porcentaje_comision ? Number(administracion.porcentaje_comision) : null)
-  }
-
-  useEffect(() => {
-    cargarDatos().catch((error) => setErrorCarga(mensajeError(error, 'No se pudieron cargar los informes.')))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propiedadId])
+  const [mesCerrado, setMesCerrado] = useState(false)
 
   const {
     register: registrarInforme,
-    handleSubmit: handleSubmitInforme,
+    handleSubmit: enviarInforme,
     reset: resetInforme,
-    watch: watchInforme,
-    formState: { errors: errorsInforme },
+    watch: vigilarInforme,
+    formState: { errors: errorsInforme, isSubmitting: guardandoInforme },
   } = useForm<FormularioInformeEntrada, unknown, FormularioInforme>({ resolver: zodResolver(esquemaInforme) })
-  const ingresoBrutoVigilado = watchInforme('ingreso_bruto')
-  const mesInformeVigilado = watchInforme('mes')
+  const ingresoBruto = Number(vigilarInforme('ingreso_bruto') || 0)
+  const mesInforme = vigilarInforme('mes')
 
   useEffect(() => {
-    if (!propiedadId || !mesInformeVigilado) return
+    if (!modalInforme || !propiedadId || !mesInforme) return
+    let vigente = true
     api
-      .get<{ estado: string }[]>('/cierre', { params: { propiedad_id: propiedadId, mes: mesInformeVigilado } })
-      .then((respuesta) => setMesCerrado(respuesta.data[0]?.estado === 'cerrado'))
-  }, [propiedadId, mesInformeVigilado])
+      .get<{ estado: string }[]>('/cierre', { params: { propiedad_id: propiedadId, mes: mesInforme } })
+      .then((r) => vigente && setMesCerrado(r.data[0]?.estado === 'cerrado'))
+      .catch(() => vigente && setMesCerrado(false))
+    return () => {
+      vigente = false
+    }
+  }, [modalInforme, propiedadId, mesInforme])
 
-  const {
-    register: registrarNovedad,
-    handleSubmit: handleSubmitNovedad,
-    reset: resetNovedad,
-    formState: { errors: errorsNovedad },
-  } = useForm<FormularioNovedadEntrada, unknown, FormularioNovedad>({ resolver: zodResolver(esquemaNovedad) })
-
-  function abrirNuevoInforme() {
+  function abrirInforme() {
     setErrorInforme(null)
+    setErrorArchivo(null)
     setArchivo(null)
-    resetInforme({ mes: mesActual, ingreso_bruto: 0 })
-    setModalInformeAbierto(true)
+    setMesCerrado(false)
+    resetInforme({ mes: mesActual(), ingreso_bruto: undefined })
+    setModalInforme(true)
   }
 
   async function guardarInforme(datos: FormularioInforme) {
     setErrorInforme(null)
     if (!archivo) {
-      setErrorInforme('Debes adjuntar el informe en PDF')
+      setErrorArchivo('Adjunta el informe en PDF.')
       return
     }
     const formData = new FormData()
@@ -147,221 +137,287 @@ export function Informes() {
     formData.append('mes', datos.mes)
     formData.append('ingreso_bruto', String(datos.ingreso_bruto))
     formData.append('pdf', archivo)
-
     try {
       await api.post('/informes', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
-      setModalInformeAbierto(false)
-      await cargarDatos()
+      setModalInforme(false)
+      confirmar(`Informe de ${textoMes(datos.mes)} registrado para ${propiedadNombre}.`)
+      await consulta.recargar()
     } catch (error) {
-      const mensaje =
-        (error as { response?: { data?: { mensaje?: string } } }).response?.data?.mensaje ?? 'No se pudo guardar'
-      setErrorInforme(mensaje)
+      const mensaje = mensajeError(error, 'No se pudo guardar el informe.')
+      if (/pdf/i.test(mensaje)) setErrorArchivo(mensaje)
+      else setErrorInforme(mensaje)
     }
   }
 
-  function abrirNuevaNovedad() {
+  // ---------- Novedad ----------
+  const [modalNovedad, setModalNovedad] = useState(false)
+  const [errorNovedad, setErrorNovedad] = useState<string | null>(null)
+  const {
+    register: registrarNovedad,
+    handleSubmit: enviarNovedad,
+    reset: resetNovedad,
+    formState: { errors: errorsNovedad, isSubmitting: guardandoNovedad },
+  } = useForm<FormularioNovedadEntrada, unknown, FormularioNovedad>({ resolver: zodResolver(esquemaNovedad) })
+
+  function abrirNovedad() {
     setErrorNovedad(null)
-    resetNovedad({ mes: mesActual, tipo: '', descripcion: '', costo: 0 })
-    setModalNovedadAbierto(true)
+    resetNovedad({ mes: mesActual(), tipo: '', descripcion: '', costo: undefined })
+    setModalNovedad(true)
   }
 
   async function guardarNovedad(datos: FormularioNovedad) {
     setErrorNovedad(null)
     try {
       await api.post('/novedades', { ...datos, propiedad_id: propiedadId })
-      setModalNovedadAbierto(false)
-      await cargarDatos()
+      setModalNovedad(false)
+      confirmar(`Novedad registrada en ${propiedadNombre}.`)
+      await consulta.recargar()
     } catch (error) {
-      const mensaje =
-        (error as { response?: { data?: { mensaje?: string } } }).response?.data?.mensaje ?? 'No se pudo guardar'
-      setErrorNovedad(mensaje)
+      setErrorNovedad(mensajeError(error, 'No se pudo guardar la novedad.'))
     }
   }
 
+  // ---------- PDF ----------
+  const [errorDescarga, setErrorDescarga] = useState<string | null>(null)
   async function descargarPdf(informe: Informe) {
-    const respuesta = await api.get(`/informes/${informe.id}/pdf`, { responseType: 'blob' })
-    const url = URL.createObjectURL(respuesta.data as Blob)
-    const enlace = document.createElement('a')
-    enlace.href = url
-    enlace.download = `informe-${informe.mes.slice(0, 7)}.pdf`
-    enlace.click()
-    URL.revokeObjectURL(url)
+    setErrorDescarga(null)
+    try {
+      const respuesta = await api.get(`/informes/${informe.id}/pdf`, { responseType: 'blob' })
+      const url = URL.createObjectURL(respuesta.data as Blob)
+      const enlace = document.createElement('a')
+      enlace.href = url
+      enlace.download = `informe-${propiedadNombre}-${informe.mes.slice(0, 7)}.pdf`
+      enlace.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      setErrorDescarga(mensajeError(error, 'No se pudo descargar el PDF del informe.'))
+    }
   }
 
-  if (cargandoPropiedades) return <EsqueletoTabla columnas={4} />
-  if (errorCarga && propiedades.length === 0) {
-    return <EstadoError mensaje={errorCarga} onReintentar={() => setIntentoCarga((n) => n + 1)} />
+  if (opciones.cargandoInicial) return <EsqueletoTabla columnas={4} />
+  if (opciones.error) return <EstadoError mensaje={opciones.error} onReintentar={opciones.recargar} />
+  if (!opciones.datos?.length) {
+    return (
+      <div className="pagina">
+        <h1>Informes y novedades</h1>
+        <EstadoVacio titulo="No hay propiedades registradas">Los informes se registran por propiedad.</EstadoVacio>
+      </div>
+    )
   }
-
-  const comisionEnVivo =
-    porcentajeVigente != null && ingresoBrutoVigilado
-      ? (Number(ingresoBrutoVigilado) * porcentajeVigente) / 100
-      : null
 
   return (
-    <div>
+    <div className="pagina">
       <div className="encabezado-pagina">
         <h1>Informes y novedades</h1>
+        <div className="grupo-botones">
+          <button type="button" className="boton-secundario" onClick={abrirNovedad} disabled={!propiedadId}>
+            Registrar novedad
+          </button>
+          <button type="button" onClick={abrirInforme} disabled={!propiedadId}>
+            <Icono nombre="mas" /> Nuevo informe
+          </button>
+        </div>
       </div>
+
+      <AvisoConfirmacion mensaje={confirmacion} />
+      {errorDescarga && (
+        <p className="alerta alerta--error" role="alert">
+          {errorDescarga}
+        </p>
+      )}
 
       <div className="filtros">
         <div className="filtro">
           <label htmlFor="inf-propiedad">Propiedad</label>
-          <select id="inf-propiedad" value={propiedadId} onChange={(e) => setPropiedadId(e.target.value)}>
-            {propiedades.map((propiedad) => (
+          <select id="inf-propiedad" value={propiedadId} onChange={(e) => setParams({ propiedad: e.target.value }, { replace: true })}>
+            {opciones.datos.map((propiedad) => (
               <option key={propiedad.id} value={propiedad.id}>
                 {propiedad.nombre}
               </option>
             ))}
           </select>
         </div>
+        <IndicadorActualizando activo={consulta.actualizando} />
       </div>
 
-      {errorCarga && (
-        <EstadoError
-          mensaje={errorCarga}
-          onReintentar={() => {
-            setErrorCarga(null)
-            cargarDatos().catch((error) => setErrorCarga(mensajeError(error, 'No se pudieron cargar los informes.')))
-          }}
-        />
+      {consulta.cargandoInicial ? (
+        <EsqueletoTabla columnas={4} />
+      ) : consulta.error && !consulta.datos ? (
+        <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />
+      ) : (
+        <>
+          {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
+
+          <section className="seccion" aria-labelledby="inf-titulo">
+            <h2 id="inf-titulo" className="seccion__titulo">
+              Informes mensuales · {propiedadNombre}
+            </h2>
+            {informes.length === 0 ? (
+              <EstadoVacio titulo="Sin informes registrados">
+                El informe mensual registra el ingreso bruto y calcula la comisión de administración.
+              </EstadoVacio>
+            ) : (
+              <AreaTabla etiqueta={`Informes mensuales de ${propiedadNombre}`} actualizando={consulta.actualizando}>
+                <table className="tabla tabla--responsiva">
+                  <thead>
+                    <tr>
+                      <th scope="col">Mes</th>
+                      <th scope="col" className="cifra">
+                        Ingreso bruto
+                      </th>
+                      <th scope="col" className="cifra col-secundaria">
+                        % aplicado
+                      </th>
+                      <th scope="col" className="cifra">
+                        Comisión
+                      </th>
+                      <th scope="col">
+                        <span className="sr-only">Acciones</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {informes.map((informe) => (
+                      <tr key={informe.id}>
+                        <td className="primera-mayuscula">{textoMes(informe.mes)}</td>
+                        <td className="cifra">{moneda(informe.ingreso_bruto)}</td>
+                        <td className="cifra col-secundaria">{porcentaje(informe.porcentaje_aplicado)}</td>
+                        <td className="cifra">{moneda(informe.comision)}</td>
+                        <td className="celda-acciones">
+                          <button type="button" className="boton-secundario boton-pequeno" onClick={() => descargarPdf(informe)}>
+                            PDF<span className="sr-only"> del informe de {textoMes(informe.mes)}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </AreaTabla>
+            )}
+          </section>
+
+          <section className="seccion" aria-labelledby="nov-titulo">
+            <h2 id="nov-titulo" className="seccion__titulo">
+              Novedades (daños o reposición) · {propiedadNombre}
+            </h2>
+            {novedades.length === 0 ? (
+              <EstadoVacio titulo="Sin novedades registradas">Registra daños o reposiciones para descontarlos del informe.</EstadoVacio>
+            ) : (
+              <AreaTabla etiqueta={`Novedades de ${propiedadNombre}`} actualizando={consulta.actualizando}>
+                <table className="tabla tabla--responsiva">
+                  <thead>
+                    <tr>
+                      <th scope="col">Mes</th>
+                      <th scope="col" className="col-secundaria">
+                        Tipo
+                      </th>
+                      <th scope="col">Descripción</th>
+                      <th scope="col" className="cifra">
+                        Costo
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {novedades.map((novedad) => (
+                      <tr key={novedad.id}>
+                        <td className="primera-mayuscula">{textoMes(novedad.mes)}</td>
+                        <td className="col-secundaria">{etiquetaCodigo(novedad.tipo)}</td>
+                        <td>
+                          {novedad.descripcion}
+                          <span className="celda-detalle-movil">{etiquetaCodigo(novedad.tipo)}</span>
+                        </td>
+                        <td className="cifra">{moneda(novedad.costo)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </AreaTabla>
+            )}
+          </section>
+        </>
       )}
 
-      <div className="encabezado-pagina" style={{ marginTop: 24 }}>
-        <h2 style={{ fontSize: 16 }}>Informes mensuales</h2>
-        <button type="button" onClick={abrirNuevoInforme} disabled={!propiedadId}>
-          Nuevo informe
-        </button>
-      </div>
-
-      <div className="tabla-contenedor">
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Mes</th>
-              <th>Ingreso bruto</th>
-              <th>% aplicado</th>
-              <th>Comisión</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {informes.map((informe) => (
-              <tr key={informe.id}>
-                <td>{informe.mes.slice(0, 7)}</td>
-                <td>${Number(informe.ingreso_bruto).toFixed(2)}</td>
-                <td>{Number(informe.porcentaje_aplicado).toFixed(0)}%</td>
-                <td>${Number(informe.comision).toFixed(2)}</td>
-                <td>
-                  <button type="button" className="boton-secundario" onClick={() => descargarPdf(informe)}>
-                    PDF
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="encabezado-pagina" style={{ marginTop: 24 }}>
-        <h2 style={{ fontSize: 16 }}>Novedades (daños o reposición)</h2>
-        <button type="button" onClick={abrirNuevaNovedad} disabled={!propiedadId}>
-          Nueva novedad
-        </button>
-      </div>
-
-      <div className="tabla-contenedor">
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Mes</th>
-              <th>Tipo</th>
-              <th>Descripción</th>
-              <th>Costo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {novedades.map((novedad) => (
-              <tr key={novedad.id}>
-                <td>{novedad.mes.slice(0, 7)}</td>
-                <td style={{ textTransform: 'capitalize' }}>{novedad.tipo}</td>
-                <td>{novedad.descripcion}</td>
-                <td>${Number(novedad.costo).toFixed(2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {modalInformeAbierto && (
-        <div className="modal-fondo" onClick={() => setModalInformeAbierto(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Nuevo informe mensual</h2>
-            <form onSubmit={handleSubmitInforme(guardarInforme)} noValidate>
+      {modalInforme && (
+        <Dialogo titulo="Nuevo informe mensual" descripcion={propiedadNombre} onCerrar={() => setModalInforme(false)} bloqueado={guardandoInforme}>
+          <form onSubmit={enviarInforme(guardarInforme)} noValidate>
+            <div className="rejilla-formulario">
               <div className="campo">
                 <label htmlFor="mes">Mes *</label>
-                <input id="mes" type="month" {...registrarInforme('mes')} />
-                {errorsInforme.mes && <p className="campo-error">{errorsInforme.mes.message}</p>}
+                <input type="month" {...propsCampo('mes', errorsInforme.mes)} {...registrarInforme('mes')} />
+                <ErrorCampo id="mes" error={errorsInforme.mes} />
               </div>
               <div className="campo">
-                <label htmlFor="ingreso_bruto">Ingreso bruto *</label>
-                <input id="ingreso_bruto" type="number" step="0.01" {...registrarInforme('ingreso_bruto')} />
-                {errorsInforme.ingreso_bruto && <p className="campo-error">{errorsInforme.ingreso_bruto.message}</p>}
-              </div>
-
-              {mesCerrado && (
-                <div className="aviso-banner">
-                  <strong>Mes cerrado:</strong> este período quedó en solo lectura, no se pueden registrar informes.
-                </div>
-              )}
-
-              {porcentajeVigente != null ? (
-                <div className="tarjeta" style={{ padding: 12, margin: '8px 0' }}>
-                  {Number(ingresoBrutoVigilado || 0).toFixed(2)} × {porcentajeVigente}% = $
-                  {(comisionEnVivo ?? 0).toFixed(2)} de comisión
-                </div>
-              ) : (
-                <p className="campo-error">Esta propiedad no tiene un contrato de administración vigente.</p>
-              )}
-
-              <div className="campo">
-                <label htmlFor="pdf_informe">Informe en PDF *</label>
+                <label htmlFor="ingreso_bruto">Ingreso bruto (USD) *</label>
                 <input
-                  id="pdf_informe"
-                  type="file"
-                  accept="application/pdf"
-                  onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  inputMode="decimal"
+                  {...propsCampo('ingreso_bruto', errorsInforme.ingreso_bruto)}
+                  {...registrarInforme('ingreso_bruto')}
                 />
+                <ErrorCampo id="ingreso_bruto" error={errorsInforme.ingreso_bruto} />
               </div>
+            </div>
 
-              {errorInforme && <p className="campo-error">{errorInforme}</p>}
-
-              <div className="modal__acciones">
-                <button type="button" className="boton-secundario" onClick={() => setModalInformeAbierto(false)}>
-                  Cancelar
-                </button>
-                <button type="submit" disabled={mesCerrado}>
-                  Guardar
-                </button>
+            {mesCerrado && (
+              <div className="aviso-banner aviso-banner--neutral" role="note">
+                <strong>Mes cerrado.</strong> {textoMes(mesInforme)} quedó en solo lectura: no se pueden registrar informes.
               </div>
-            </form>
-          </div>
-        </div>
+            )}
+
+            {porcentajeVigente != null ? (
+              <p className="nota-calculo cifra">
+                {moneda(ingresoBruto)} × {porcentaje(porcentajeVigente)} = <strong>{moneda((ingresoBruto * porcentajeVigente) / 100)}</strong> de
+                comisión
+              </p>
+            ) : porcentajeVigente === null ? (
+              <p className="aviso-banner" role="note">
+                Esta propiedad no tiene un contrato de administración vigente; el servidor rechazará el informe.
+              </p>
+            ) : null}
+
+            <CampoPdf
+              etiqueta="Informe (PDF)"
+              obligatorio
+              archivo={archivo}
+              error={errorArchivo}
+              onCambio={(nuevo, problema) => {
+                setArchivo(nuevo)
+                setErrorArchivo(problema)
+              }}
+            />
+
+            {errorInforme && (
+              <p className="alerta alerta--error" role="alert">
+                {errorInforme}
+              </p>
+            )}
+
+            <div className="modal__acciones">
+              <button type="button" className="boton-secundario" onClick={() => setModalInforme(false)} disabled={guardandoInforme}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={mesCerrado || guardandoInforme} aria-busy={guardandoInforme}>
+                {guardandoInforme ? 'Guardando…' : 'Guardar informe'}
+              </button>
+            </div>
+          </form>
+        </Dialogo>
       )}
 
-      {modalNovedadAbierto && (
-        <div className="modal-fondo" onClick={() => setModalNovedadAbierto(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Nueva novedad</h2>
-            <form onSubmit={handleSubmitNovedad(guardarNovedad)} noValidate>
+      {modalNovedad && (
+        <Dialogo titulo="Registrar novedad" descripcion={propiedadNombre} onCerrar={() => setModalNovedad(false)} bloqueado={guardandoNovedad}>
+          <form onSubmit={enviarNovedad(guardarNovedad)} noValidate>
+            <div className="rejilla-formulario">
               <div className="campo">
                 <label htmlFor="novedad_mes">Mes *</label>
-                <input id="novedad_mes" type="month" {...registrarNovedad('mes')} />
-                {errorsNovedad.mes && <p className="campo-error">{errorsNovedad.mes.message}</p>}
+                <input type="month" {...propsCampo('novedad_mes', errorsNovedad.mes)} {...registrarNovedad('mes')} />
+                <ErrorCampo id="novedad_mes" error={errorsNovedad.mes} />
               </div>
               <div className="campo">
                 <label htmlFor="novedad_tipo">Tipo *</label>
-                <select id="novedad_tipo" {...registrarNovedad('tipo')}>
+                <select {...propsCampo('novedad_tipo', errorsNovedad.tipo)} {...registrarNovedad('tipo')}>
                   <option value="">Selecciona…</option>
                   {catalogos?.tipoNovedad.map((opcion) => (
                     <option key={opcion.codigo} value={opcion.codigo}>
@@ -369,29 +425,43 @@ export function Informes() {
                     </option>
                   ))}
                 </select>
-                {errorsNovedad.tipo && <p className="campo-error">{errorsNovedad.tipo.message}</p>}
+                <ErrorCampo id="novedad_tipo" error={errorsNovedad.tipo} />
               </div>
-              <div className="campo">
-                <label htmlFor="novedad_descripcion">Descripción *</label>
-                <input id="novedad_descripcion" {...registrarNovedad('descripcion')} />
-                {errorsNovedad.descripcion && <p className="campo-error">{errorsNovedad.descripcion.message}</p>}
-              </div>
-              <div className="campo">
-                <label htmlFor="novedad_costo">Costo</label>
-                <input id="novedad_costo" type="number" step="0.01" {...registrarNovedad('costo')} />
-              </div>
+            </div>
+            <div className="campo">
+              <label htmlFor="novedad_descripcion">Descripción *</label>
+              <input {...propsCampo('novedad_descripcion', errorsNovedad.descripcion)} {...registrarNovedad('descripcion')} />
+              <ErrorCampo id="novedad_descripcion" error={errorsNovedad.descripcion} />
+            </div>
+            <div className="campo">
+              <label htmlFor="novedad_costo">Costo (USD)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                inputMode="decimal"
+                {...propsCampo('novedad_costo', errorsNovedad.costo)}
+                {...registrarNovedad('costo')}
+              />
+              <ErrorCampo id="novedad_costo" error={errorsNovedad.costo} />
+            </div>
 
-              {errorNovedad && <p className="campo-error">{errorNovedad}</p>}
+            {errorNovedad && (
+              <p className="alerta alerta--error" role="alert">
+                {errorNovedad}
+              </p>
+            )}
 
-              <div className="modal__acciones">
-                <button type="button" className="boton-secundario" onClick={() => setModalNovedadAbierto(false)}>
-                  Cancelar
-                </button>
-                <button type="submit">Guardar</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal__acciones">
+              <button type="button" className="boton-secundario" onClick={() => setModalNovedad(false)} disabled={guardandoNovedad}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={guardandoNovedad} aria-busy={guardandoNovedad}>
+                {guardandoNovedad ? 'Guardando…' : 'Guardar novedad'}
+              </button>
+            </div>
+          </form>
+        </Dialogo>
       )}
     </div>
   )

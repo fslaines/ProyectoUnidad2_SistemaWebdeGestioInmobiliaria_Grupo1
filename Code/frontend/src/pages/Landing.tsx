@@ -50,9 +50,13 @@ export function Landing() {
             <a href="#funciones">Funciones</a>
             <a href="#demo">Demo</a>
           </nav>
-          <Link to="/login" className="landing-boton landing-boton--primario landing-boton--compacto">
-            Iniciar sesión
-          </Link>
+          {/* Entrada para usuarios actuales, separada del recorrido de visitantes. */}
+          <div className="landing-nav__acceso">
+            <span className="landing-nav__pregunta">¿Ya tienes cuenta?</span>
+            <Link to="/login" className="landing-boton landing-boton--primario landing-boton--compacto">
+              Iniciar sesión
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -65,8 +69,7 @@ export function Landing() {
               Tus propiedades, bajo control
             </h1>
             <p className="landing-hero__descripcion">
-              Para propietarios y administradores que necesitan saber qué está rentado, qué contrato vence y cuánto dejó
-              cada inmueble este mes.
+              Ocupación, vencimientos y saldo de cada inmueble en una sola vista, para propietarios y administradores.
             </p>
             <div className="landing-hero__acciones">
               <button type="button" className="landing-boton landing-boton--primario" onClick={() => setDemoAbierta(true)}>
@@ -80,15 +83,24 @@ export function Landing() {
           </div>
 
           <div className="landing-hero__ventana">
-            <div className="landing-hero__ventana-barra" aria-hidden="true">
-              <span className="landing-hero__punto" />
-              <span className="landing-hero__punto" />
-              <span className="landing-hero__punto" />
+            {/* El botón de reproducir vive en la barra de la ventana: visible y sin tapar valores. */}
+            <div className="landing-hero__ventana-barra">
+              <span className="landing-hero__puntos" aria-hidden="true">
+                <span className="landing-hero__punto" />
+                <span className="landing-hero__punto" />
+                <span className="landing-hero__punto" />
+              </span>
+              <span className="landing-hero__ventana-titulo" aria-hidden="true">
+                CasaControl · Resumen
+              </span>
+              <button type="button" className="landing-hero__reproducir" onClick={() => setDemoAbierta(true)}>
+                <span className="landing-hero__reproducir-icono" aria-hidden="true">
+                  <Icono nombre="reproducir" tamano={14} />
+                </span>
+                Ver demo<span className="sr-only"> de 12 segundos</span>
+              </button>
             </div>
             <DashboardPreview paso={null} />
-            <button type="button" className="landing-hero__reproducir" onClick={() => setDemoAbierta(true)} aria-label="Reproducir demo de 12 segundos">
-              <Icono nombre="reproducir" tamano={22} />
-            </button>
           </div>
         </section>
 

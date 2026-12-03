@@ -22,9 +22,9 @@ export function Ayuda() {
         </section>
 
         <section aria-labelledby="ayuda-clave">
-          <h2 id="ayuda-clave">Olvidé mi clave</h2>
+          <h2 id="ayuda-clave">Olvidé mi contraseña</h2>
           <p>
-            Por ahora no hay recuperación automática por correo. El administrador puede asignarte una clave nueva (mínimo
+            Por ahora no hay recuperación automática por correo. El administrador puede asignarte una contraseña nueva (mínimo
             8 caracteres) al editar tu usuario.
           </p>
         </section>

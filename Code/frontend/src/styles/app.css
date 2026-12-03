@@ -82,7 +82,7 @@ td.cifra {
   top: -60px;
   z-index: 200;
   background: var(--color-boton);
-  color: #fff;
+  color: var(--color-boton-texto);
   padding: 10px 16px;
   border-radius: 10px;
   font-weight: 700;
@@ -136,7 +136,7 @@ button {
 button:hover {
   background: var(--color-boton-hover);
   transform: translateY(-1px);
-  box-shadow: 0 10px 20px -12px rgba(36, 92, 203, 0.7);
+  box-shadow: var(--sombra-boton);
 }
 
 button:active {
@@ -165,12 +165,12 @@ button.boton-secundario:hover {
 
 button.boton-peligro {
   background: var(--color-peligro-texto);
-  color: #fff;
+  color: var(--color-boton-texto);
 }
 
 button.boton-peligro:hover {
-  background: #912018;
-  box-shadow: 0 10px 20px -12px rgba(180, 35, 24, 0.7);
+  background: var(--color-peligro-hover);
+  box-shadow: 0 10px 20px -12px color-mix(in srgb, var(--color-peligro-texto) 70%, transparent);
 }
 
 button.boton-pequeno {
@@ -228,7 +228,7 @@ button.boton-enlace:hover {
   padding: 10px 20px;
   border-radius: 999px;
   background: var(--color-boton);
-  color: #fff;
+  color: var(--color-boton-texto);
   font-weight: 700;
   text-decoration: none;
 }
@@ -251,8 +251,8 @@ button.boton-enlace:hover {
 }
 
 .indicador-giro--claro {
-  border-color: rgba(255, 255, 255, 0.35);
-  border-top-color: #fff;
+  border-color: color-mix(in srgb, var(--color-boton-texto) 35%, transparent);
+  border-top-color: var(--color-boton-texto);
 }
 
 @keyframes girar {
@@ -432,7 +432,7 @@ button.boton-enlace:hover {
     top: 0;
     z-index: 30;
     padding: 8px 12px 8px 16px;
-    background: rgba(255, 255, 255, 0.94);
+    background: color-mix(in srgb, var(--color-superficie) 94%, transparent);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--color-borde);
   }
@@ -485,7 +485,7 @@ button.boton-enlace:hover {
     position: fixed;
     inset: 0;
     z-index: 35;
-    background: rgba(17, 24, 39, 0.35);
+    background: var(--color-velo-suave);
   }
 
   .contenido {
@@ -514,7 +514,7 @@ button.boton-enlace:hover {
   margin-bottom: 8px;
 }
 
-/* ---------- Login — misma identidad visual que la landing ---------- */
+/* ---------- Login — escultura líquida como fondo ---------- */
 
 .pantalla-login,
 .pantalla-ayuda {
@@ -524,48 +524,73 @@ button.boton-enlace:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px;
-  overflow: hidden;
+  padding: 32px 16px;
+  overflow-x: clip;
   isolation: isolate;
   background: var(--color-fondo);
 }
 
+/* Capas decorativas fijas: halo → escultura estática → escultura en vivo. Nunca reciben eventos. */
+.escultura {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.escultura__halo,
 .pantalla-login__halo {
   position: absolute;
   inset: -20%;
-  z-index: -2;
   background:
     radial-gradient(38% 34% at 22% 28%, color-mix(in srgb, var(--color-halo-hielo) 85%, transparent), transparent 70%),
     radial-gradient(34% 30% at 78% 18%, color-mix(in srgb, var(--color-halo-lila) 80%, transparent), transparent 70%),
     radial-gradient(42% 36% at 55% 75%, color-mix(in srgb, var(--color-halo-menta) 75%, transparent), transparent 70%);
   filter: blur(50px);
   pointer-events: none;
+  z-index: -2;
 }
 
-/* Onda líquida: detrás de la tarjeta, nunca intercepta clics. */
-.onda-liquida {
-  position: fixed;
+/* La imagen estática está horneada con el mismo shader: se escala por altura y se centra igual que él. */
+.escultura__estatica {
+  position: absolute;
   inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  animation: onda-entrada 0.6s ease both;
+  background: url('../assets/escultura-horizontal.webp') center / auto 100% no-repeat;
+  transition: opacity 0.5s ease;
 }
 
-.onda-liquida__lienzo {
+.escultura__vivo,
+.escultura__lienzo {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
 }
 
-@keyframes onda-entrada {
-  from {
-    opacity: 0;
+.escultura__vivo {
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.escultura--viva .escultura__vivo {
+  opacity: 1;
+}
+
+.escultura--viva .escultura__estatica {
+  opacity: 0;
+}
+
+@media (max-aspect-ratio: 9/10) {
+  .escultura__estatica {
+    background-image: url('../assets/escultura-vertical.webp');
   }
 }
 
 .pantalla-login__columna {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -576,53 +601,58 @@ button.boton-enlace:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
-  padding: 8px 12px;
-  margin-left: -12px;
-  border-radius: 10px;
-  color: var(--color-texto-suave);
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  color: var(--color-texto);
+  background: color-mix(in srgb, var(--color-superficie) 78%, transparent);
+  backdrop-filter: blur(6px);
   font-weight: 600;
   font-size: 14px;
   text-decoration: none;
-  transition:
-    color var(--duracion) var(--curva),
-    background-color var(--duracion) var(--curva);
+  transition: background-color var(--duracion) var(--curva);
 }
 
 .enlace-volver:hover {
-  color: var(--color-texto);
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--color-superficie);
 }
 
-/* La tarjeta es opaca y estable: la onda nunca afecta la legibilidad. */
+/* Tarjeta blanca, opaca y quieta: el fondo nunca afecta su legibilidad. */
 .pantalla-login__card {
   width: 100%;
   background: var(--color-superficie);
   border: 1px solid var(--color-borde);
-  border-radius: 20px;
-  box-shadow: var(--sombra);
-  padding: 32px 30px 26px;
+  border-radius: 24px;
+  box-shadow: var(--sombra-flotante);
+  padding: 36px 36px 30px;
 }
 
-.pantalla-login__marca {
-  text-align: center;
-  margin-bottom: 20px;
-}
-
-.pantalla-login__logo {
+.pantalla-login__firma {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 22px;
   font-weight: 800;
-  font-size: 22px;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--color-texto);
 }
 
-.pantalla-login__marca p {
-  color: var(--color-texto-suave);
-  font-size: 13.5px;
-  margin: 6px 0 0;
+/* Isotipo: casa estilizada en el azul de marca. */
+.pantalla-login__isotipo {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--color-primario);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3 2 11h3v10h6v-6h2v6h6V11h3z'/%3E%3C/svg%3E") center / 16px no-repeat,
+    linear-gradient(currentColor 0 0);
+  mask-composite: exclude;
 }
 
 .pantalla-login__titulo {
-  font-size: 18px;
-  margin: 0 0 8px;
+  font-size: clamp(1.6rem, 1.3rem + 1vw, 1.9rem);
+  letter-spacing: -0.02em;
+  margin: 0 0 24px;
 }
 
 .pantalla-login__card form {
@@ -631,7 +661,12 @@ button.boton-enlace:hover {
 }
 
 .pantalla-login__card .campo {
-  margin-bottom: 14px;
+  margin-bottom: 18px;
+  gap: 6px;
+}
+
+.pantalla-login__card .campo input {
+  min-height: 48px;
 }
 
 .campo-clave {
@@ -642,7 +677,7 @@ button.boton-enlace:hover {
 .campo-clave input {
   flex: 1;
   min-width: 0;
-  padding-right: 92px !important;
+  padding-right: 96px !important;
 }
 
 button.campo-clave__alternar {
@@ -650,12 +685,12 @@ button.campo-clave__alternar {
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 40px;
+  padding: 0 14px;
   background: transparent;
   color: var(--color-enlace);
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: 10px;
+  font-size: 13.5px;
 }
 
 button.campo-clave__alternar:hover {
@@ -664,115 +699,161 @@ button.campo-clave__alternar:hover {
   box-shadow: none;
 }
 
-.pantalla-login__verificacion {
-  margin: 2px 0 12px;
+/* ---------- Verificación (reCAPTCHA) ---------- */
+
+.verificacion {
+  --escala-captcha: 1;
+  margin: 2px 0 10px;
   border-radius: 12px;
 }
 
-.pantalla-login__verificacion:focus {
+.verificacion:focus {
   outline: none;
 }
 
-.pantalla-login__verificacion:focus-visible {
+.verificacion:focus-visible {
   outline: 3px solid var(--color-foco);
   outline-offset: 4px;
 }
 
-/* Espacio reservado (alto del widget) para que la tarjeta no salte al cargar. */
-.pantalla-login__captcha {
-  display: flex;
-  justify-content: center;
-  min-height: 78px;
-  border-radius: 10px;
-}
-
-.pantalla-login__captcha--cargando {
-  background: linear-gradient(90deg, var(--color-fondo), #f1f4f9, var(--color-fondo));
-  background-size: 200% 100%;
-  animation: esqueleto 1.4s ease-in-out infinite;
-  border: 1px dashed var(--color-borde);
-}
-
-.pantalla-login__captcha--error {
-  min-height: 0;
-}
-
-.pantalla-login__captcha-estado {
-  margin-top: 6px;
+.verificacion__titulo {
+  display: block;
   font-size: 13px;
-  text-align: center;
-  min-height: 1px;
+  font-weight: 700;
+  margin-bottom: 6px;
 }
 
-.estado-linea {
-  display: inline-flex;
+/* Alto fijo (el del widget, 304×78, escalado): ningún estado mueve el botón. */
+.verificacion__caja {
+  position: relative;
+  width: calc(304px * var(--escala-captcha));
+  height: calc(78px * var(--escala-captcha));
+  border-radius: 6px;
+}
+
+.verificacion__widget {
+  width: 304px;
+  height: 78px;
+  transform: scale(var(--escala-captcha));
+  transform-origin: left top;
+}
+
+.verificacion__estado-caja {
+  position: absolute;
+  inset: 0;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
   justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px dashed var(--color-borde-fuerte);
+  background: var(--color-superficie-sutil);
   color: var(--color-texto-suave);
+  font-size: 13.5px;
+  text-align: center;
 }
 
-.estado-linea--aviso {
+.verificacion__estado-caja--error {
+  flex-direction: column;
+  gap: 6px;
+  border-style: solid;
+  border-color: var(--color-peligro-borde);
+  background: var(--color-peligro-fondo);
+  color: var(--color-peligro-texto);
+  font-weight: 600;
+}
+
+/* Una línea reservada para el mensaje: aparecer o desaparecer no desplaza el formulario. */
+.verificacion__mensaje {
+  min-height: 20px;
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.verificacion__mensaje .campo-error {
+  margin: 0;
+}
+
+.verificacion__nota {
+  font-size: 11.5px;
+  color: var(--color-texto-suave);
+  margin: 2px 0 0;
+}
+
+.texto-aviso {
   color: var(--color-advertencia-texto);
   font-weight: 600;
 }
 
-.estado-linea--error {
-  color: var(--color-peligro-texto);
-  font-weight: 600;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--color-peligro-fondo);
-}
-
-.pantalla-login__nota {
-  font-size: 11.5px;
-  color: var(--color-texto-suave);
-  text-align: center;
-  margin: 6px 0 0;
-}
-
-.pantalla-login__card button[type='submit'] {
-  margin-top: 6px;
-}
-
-.pantalla-login__ayuda {
-  text-align: center;
-  font-size: 13.5px;
-  color: var(--color-texto-suave);
-  margin: 18px 0 0;
-}
-
-.pantalla-login__ayuda a {
-  font-weight: 700;
-}
-
-.pantalla-login--enviando .pantalla-login__card input {
-  background: var(--color-fondo);
+button.boton-acceso {
+  margin-top: 8px;
+  min-height: 50px;
+  font-size: 15.5px;
 }
 
 /* «Ingresando…» conserva el contraste: está ocupado, no deshabilitado por error. */
-.pantalla-login--enviando button[type='submit']:disabled {
+button.boton-acceso:disabled {
   opacity: 1;
   cursor: progress;
 }
 
+.pantalla-login__ayuda {
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-texto-suave);
+  margin: 22px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-borde);
+}
+
+.pantalla-login__ayuda a {
+  font-weight: 700;
+  display: inline-block;
+  padding: 6px 2px;
+}
+
 @media (max-width: 480px) {
-  .pantalla-login__card {
-    padding: 26px 18px 22px;
+  /* Centrado «seguro»: con espacio, la escultura asoma arriba y abajo; con el teclado abierto
+     (poco alto) el contenido empieza arriba y se desplaza hasta el botón. */
+  .pantalla-login,
+  .pantalla-ayuda {
+    align-items: safe center;
+    padding: 20px 16px 32px;
   }
 
-  /* El widget de reCAPTCHA mide 304 px: se escala en pantallas de 320 px. */
-  .pantalla-login__captcha > div {
-    transform: scale(0.92);
-    transform-origin: center top;
+  .pantalla-ayuda {
+    align-items: flex-start;
+  }
+
+  .pantalla-login__card {
+    padding: 26px 20px 22px;
+    border-radius: 20px;
+  }
+
+  .pantalla-login__firma {
+    margin-bottom: 14px;
+  }
+
+  .pantalla-login__titulo {
+    margin-bottom: 18px;
+  }
+}
+
+/* El widget mide 304 px: se escala cuando la tarjeta es más estrecha (360 y 320 px). */
+@media (max-width: 380px) {
+  .verificacion {
+    --escala-captcha: 0.92;
   }
 }
 
 @media (max-width: 340px) {
-  .pantalla-login__captcha > div {
-    transform: scale(0.85);
+  .pantalla-login__card {
+    padding: 22px 16px 20px;
+  }
+
+  .verificacion {
+    --escala-captcha: 0.84;
   }
 }
 
@@ -879,7 +960,7 @@ button.campo-clave__alternar:hover {
 
 .aviso-confirmacion {
   background: var(--color-texto);
-  color: #fff;
+  color: var(--color-boton-texto);
   border-radius: 12px;
   padding: 12px 18px;
   font-weight: 600;
@@ -891,7 +972,7 @@ button.campo-clave__alternar:hover {
 .aviso-confirmacion::before {
   content: '✓';
   margin-right: 8px;
-  color: #7ee2a8;
+  color: var(--color-exito-claro);
 }
 
 @keyframes confirmacion {
@@ -957,7 +1038,7 @@ button.campo-clave__alternar:hover {
   display: block;
   height: 12px;
   border-radius: 6px;
-  background: linear-gradient(90deg, #eef1f6, #f6f8fb, #eef1f6);
+  background: linear-gradient(90deg, var(--color-neutral-fondo), var(--color-superficie-sutil), var(--color-neutral-fondo));
   background-size: 200% 100%;
   animation: esqueleto 1.4s ease-in-out infinite;
 }
@@ -1038,7 +1119,7 @@ table.tabla thead th {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  background: #fcfdff;
+  background: var(--color-superficie-sutil);
   white-space: nowrap;
 }
 
@@ -1051,7 +1132,7 @@ table.tabla tbody tr {
 }
 
 table.tabla tbody tr:hover {
-  background: #fbfcfe;
+  background: var(--color-superficie-sutil);
 }
 
 .fila--resaltada {
@@ -1307,7 +1388,7 @@ a.kpi--enlace .icono {
 .campo input:hover,
 .campo select:hover,
 .campo textarea:hover {
-  border-color: #b7c3d6;
+  border-color: var(--color-borde-hover);
 }
 
 .filtros select:focus-visible,
@@ -1362,7 +1443,7 @@ a.kpi--enlace .icono {
 }
 
 .segmentado button:hover {
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--color-superficie) 60%, transparent);
   box-shadow: none;
   transform: none;
 }
@@ -1370,7 +1451,7 @@ a.kpi--enlace .icono {
 .segmentado button.segmentado__activo {
   background: var(--color-superficie);
   color: var(--color-texto);
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+  box-shadow: var(--sombra-control);
 }
 
 @media (max-width: 560px) {
@@ -1490,7 +1571,7 @@ a.kpi--enlace .icono {
 .modal-fondo {
   position: fixed;
   inset: 0;
-  background: rgba(17, 24, 39, 0.45);
+  background: var(--color-velo);
   display: flex;
   align-items: center;
   justify-content: center;

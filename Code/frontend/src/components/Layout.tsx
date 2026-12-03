@@ -4,6 +4,7 @@ import { grupos } from '../config/menu'
 import { useAuth } from '../context/AuthContext'
 import { EsqueletoTabla } from './Estados'
 import { Icono } from './Icono'
+import { LimiteErrores } from './LimiteErrores'
 
 const ETIQUETA_ROL = { propietario: 'Propietario', administrador: 'Administrador', asistente: 'Asistente' } as const
 
@@ -110,9 +111,11 @@ export function Layout() {
       {menuMovilAbierto && <div className="layout__velo" onClick={() => setMenuMovilAbierto(false)} aria-hidden="true" />}
 
       <main className="contenido" id="contenido-principal" tabIndex={-1}>
-        <Suspense fallback={<EsqueletoTabla columnas={4} />}>
-          <Outlet />
-        </Suspense>
+        <LimiteErrores key={location.pathname}>
+          <Suspense fallback={<EsqueletoTabla columnas={4} />}>
+            <Outlet />
+          </Suspense>
+        </LimiteErrores>
       </main>
     </div>
   )

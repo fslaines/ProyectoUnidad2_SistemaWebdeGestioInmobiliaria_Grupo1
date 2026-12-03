@@ -1,16 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { api } from '../api/cliente'
-import { EsqueletoTabla, EstadoError } from '../components/Estados'
+import { AvisoConfirmacion } from '../components/Confirmacion'
+import { Confirmacion, Dialogo } from '../components/Dialogo'
+import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
+import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { Icono } from '../components/Icono'
+import { MenuAcciones } from '../components/MenuAcciones'
 import { useCatalogos } from '../hooks/useCatalogos'
-import { mensajeError, moneda } from '../lib/formato'
-
-interface Propiedad {
-  id: string
-  nombre: string
-}
+import { useConfirmacion } from '../hooks/useConfirmacion'
+import { useConsulta } from '../hooks/useConsulta'
+import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
+import { etiquetaCodigo, mensajeError, moneda } from '../lib/formato'
 
 interface Bien {
   id: string
@@ -19,79 +23,65 @@ interface Bien {
   cantidad: number
   precio_unitario: string
   estado: string
-  fecha: string
   observaciones: string | null
 }
 
 const esquemaBien = z.object({
-  descripcion: z.string().min(1, 'La descripción es obligatoria'),
-  categoria: z.string().min(1, 'La categoría es obligatoria'),
-  cantidad: z.coerce.number().int().positive('Debe ser mayor a 0'),
-  precio_unitario: z.coerce.number().min(0, 'No puede ser negativo'),
-  estado: z.string().min(1),
+  descripcion: z.string().trim().min(1, 'La descripción es obligatoria'),
+  categoria: z.string().trim().min(1, 'La categoría es obligatoria'),
+  cantidad: z.coerce.number({ message: 'Ingresa un número' }).int('Debe ser un número entero').positive('Debe ser mayor a 0'),
+  precio_unitario: z.coerce.number({ message: 'Ingresa un número' }).min(0, 'No puede ser negativo'),
+  estado: z.string().min(1, 'Selecciona un estado'),
   observaciones: z.string().optional(),
 })
 
 type FormularioBien = z.output<typeof esquemaBien>
 type FormularioBienEntrada = z.input<typeof esquemaBien>
 
+const DADO_DE_BAJA = 'dado_de_baja'
+
 export function Inventario() {
   const catalogos = useCatalogos()
-  const [propiedades, setPropiedades] = useState<Propiedad[]>([])
-  const [propiedadId, setPropiedadId] = useState('')
-  const [bienes, setBienes] = useState<Bien[]>([])
-  const [valorTotal, setValorTotal] = useState(0)
-  const [cargandoPropiedades, setCargandoPropiedades] = useState(true)
+  const opciones = useOpcionesPropiedades()
+  const [params, setParams] = useSearchParams()
+  const propiedadId = params.get('propiedad') || opciones.datos?.[0]?.id || ''
+  const propiedadNombre = opciones.datos?.find((p) => p.id === propiedadId)?.nombre ?? ''
 
+  const consulta = useConsulta(
+    async () => {
+      const [resBienes, resValor] = await Promise.all([
+        api.get<Bien[]>(`/inventario/propiedad/${propiedadId}`),
+        api.get<{ valor_total: number }>(`/inventario/propiedad/${propiedadId}/valor`),
+      ])
+      return { bienes: resBienes.data, valorTotal: Number(resValor.data.valor_total) }
+    },
+    [propiedadId],
+    { activa: !!propiedadId },
+  )
+  const bienes = consulta.datos?.bienes ?? []
+  const activos = bienes.filter((b) => b.estado !== DADO_DE_BAJA).length
+
+  const { mensaje: confirmacion, confirmar } = useConfirmacion()
   const [modalAbierto, setModalAbierto] = useState(false)
   const [bienEdicion, setBienEdicion] = useState<Bien | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
-
-  const [errorCarga, setErrorCarga] = useState<string | null>(null)
-  const [intentoCarga, setIntentoCarga] = useState(0)
-
-  useEffect(() => {
-    setCargandoPropiedades(true)
-    setErrorCarga(null)
-    api
-      .get<Propiedad[]>('/propiedades/opciones')
-      .then((respuesta) => {
-        const ordenadas = [...respuesta.data].sort((a, b) => a.nombre.localeCompare(b.nombre))
-        setPropiedades(ordenadas)
-        if (ordenadas[0]) setPropiedadId((actual) => actual || ordenadas[0].id)
-      })
-      .catch((error) => setErrorCarga(mensajeError(error, 'No se pudieron cargar las propiedades.')))
-      .finally(() => setCargandoPropiedades(false))
-  }, [intentoCarga])
-
-  async function cargarInventario(id: string) {
-    const [resBienes, resValor] = await Promise.all([
-      api.get<Bien[]>(`/inventario/propiedad/${id}`),
-      api.get<{ valor_total: number }>(`/inventario/propiedad/${id}/valor`),
-    ])
-    setBienes(resBienes.data)
-    setValorTotal(resValor.data.valor_total)
-  }
-
-  useEffect(() => {
-    if (propiedadId) {
-      cargarInventario(propiedadId).catch((error) =>
-        setErrorCarga(mensajeError(error, 'No se pudo cargar el inventario.')),
-      )
-    }
-  }, [propiedadId])
+  const [bienBaja, setBienBaja] = useState<Bien | null>(null)
+  const [procesandoBaja, setProcesandoBaja] = useState(false)
+  const [errorBaja, setErrorBaja] = useState<string | null>(null)
+  const [errorActa, setErrorActa] = useState<string | null>(null)
+  const [descargando, setDescargando] = useState(false)
 
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<FormularioBienEntrada, unknown, FormularioBien>({ resolver: zodResolver(esquemaBien) })
 
   function abrirAlta() {
     setBienEdicion(null)
     setErrorFormulario(null)
-    reset({ descripcion: '', categoria: '', cantidad: 1, precio_unitario: 0, estado: 'nuevo', observaciones: '' })
+    reset({ descripcion: '', categoria: '', cantidad: 1, precio_unitario: undefined, estado: catalogos?.estadoBien[0]?.codigo ?? 'nuevo', observaciones: '' })
     setModalAbierto(true)
   }
 
@@ -112,179 +102,296 @@ export function Inventario() {
   async function guardarBien(datos: FormularioBien) {
     setErrorFormulario(null)
     try {
-      if (bienEdicion) {
-        await api.put(`/inventario/${bienEdicion.id}`, datos)
-      } else {
-        await api.post(`/inventario/propiedad/${propiedadId}`, datos)
-      }
+      if (bienEdicion) await api.put(`/inventario/${bienEdicion.id}`, datos)
+      else await api.post(`/inventario/propiedad/${propiedadId}`, datos)
       setModalAbierto(false)
-      await cargarInventario(propiedadId)
+      confirmar(bienEdicion ? `Cambios de «${datos.descripcion}» guardados.` : `«${datos.descripcion}» agregado al inventario de ${propiedadNombre}.`)
+      await consulta.recargar()
     } catch (error) {
-      const mensaje =
-        (error as { response?: { data?: { mensaje?: string } } }).response?.data?.mensaje ?? 'No se pudo guardar'
-      setErrorFormulario(mensaje)
+      // El formulario conserva lo escrito para corregir y reintentar.
+      setErrorFormulario(mensajeError(error, 'No se pudo guardar el bien.'))
     }
   }
 
-  async function darDeBaja(bien: Bien) {
-    await api.put(`/inventario/${bien.id}`, { estado: 'dado_de_baja' })
-    await cargarInventario(propiedadId)
+  async function confirmarBaja() {
+    if (!bienBaja) return
+    setProcesandoBaja(true)
+    setErrorBaja(null)
+    try {
+      await api.put(`/inventario/${bienBaja.id}`, { estado: DADO_DE_BAJA })
+      confirmar(`«${bienBaja.descripcion}» dado de baja.`)
+      setBienBaja(null)
+      await consulta.recargar()
+    } catch (error) {
+      setErrorBaja(mensajeError(error, 'No se pudo dar de baja el bien.'))
+    } finally {
+      setProcesandoBaja(false)
+    }
   }
 
   async function descargarActa() {
-    const respuesta = await api.get(`/inventario/propiedad/${propiedadId}/acta`, { responseType: 'blob' })
-    const url = URL.createObjectURL(respuesta.data as Blob)
-    const enlace = document.createElement('a')
-    enlace.href = url
-    enlace.download = 'acta-entrega.pdf'
-    enlace.click()
-    URL.revokeObjectURL(url)
+    setErrorActa(null)
+    setDescargando(true)
+    try {
+      const respuesta = await api.get(`/inventario/propiedad/${propiedadId}/acta`, { responseType: 'blob' })
+      const url = URL.createObjectURL(respuesta.data as Blob)
+      const enlace = document.createElement('a')
+      enlace.href = url
+      enlace.download = `acta-entrega-${propiedadNombre}.pdf`
+      enlace.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      setErrorActa(mensajeError(error, 'No se pudo generar el acta de entrega.'))
+    } finally {
+      setDescargando(false)
+    }
   }
 
-  if (cargandoPropiedades) return <EsqueletoTabla columnas={4} />
-  if (errorCarga && propiedades.length === 0) {
-    return <EstadoError mensaje={errorCarga} onReintentar={() => setIntentoCarga((n) => n + 1)} />
+  if (opciones.cargandoInicial) return <EsqueletoTabla columnas={4} />
+  if (opciones.error) return <EstadoError mensaje={opciones.error} onReintentar={opciones.recargar} />
+  if (!opciones.datos?.length) {
+    return (
+      <div className="pagina">
+        <h1>Inventario</h1>
+        <EstadoVacio titulo="No hay propiedades registradas">El inventario se lleva por propiedad. Registra una propiedad primero.</EstadoVacio>
+      </div>
+    )
   }
 
   return (
-    <div>
+    <div className="pagina">
       <div className="encabezado-pagina">
         <h1>Inventario</h1>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="boton-secundario" onClick={descargarActa} disabled={!propiedadId}>
-            Descargar acta
+        <div className="grupo-botones">
+          <button type="button" className="boton-secundario" onClick={descargarActa} disabled={!propiedadId || descargando} aria-busy={descargando}>
+            {descargando ? 'Generando acta…' : 'Descargar acta'}
           </button>
           <button type="button" onClick={abrirAlta} disabled={!propiedadId}>
-            Nuevo bien
+            <Icono nombre="mas" /> Nuevo bien
           </button>
         </div>
       </div>
 
+      <AvisoConfirmacion mensaje={confirmacion} />
+      {errorActa && (
+        <p className="alerta alerta--error" role="alert">
+          {errorActa}
+        </p>
+      )}
+
       <div className="filtros">
         <div className="filtro">
           <label htmlFor="inv-propiedad">Propiedad</label>
-          <select id="inv-propiedad" value={propiedadId} onChange={(e) => setPropiedadId(e.target.value)}>
-            {propiedades.map((propiedad) => (
+          <select
+            id="inv-propiedad"
+            value={propiedadId}
+            onChange={(e) => setParams({ propiedad: e.target.value }, { replace: true })}
+          >
+            {opciones.datos.map((propiedad) => (
               <option key={propiedad.id} value={propiedad.id}>
                 {propiedad.nombre}
               </option>
             ))}
           </select>
         </div>
+        <IndicadorActualizando activo={consulta.actualizando} />
       </div>
 
-      {errorCarga && (
-        <EstadoError
-          mensaje={errorCarga}
-          onReintentar={() => {
-            setErrorCarga(null)
-            if (propiedadId) cargarInventario(propiedadId).catch((error) => setErrorCarga(mensajeError(error, 'No se pudo cargar el inventario.')))
-          }}
-        />
-      )}
-
-      <div className="kpis">
-        <div className="kpi">
-          <span className="kpi__valor cifra">{moneda(valorTotal)}</span>
-          <span className="kpi__etiqueta">Valor total (bienes activos)</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi__valor">{bienes.length}</span>
-          <span className="kpi__etiqueta">Bienes registrados</span>
-        </div>
-      </div>
-
-      <div className="tabla-contenedor">
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Descripción</th>
-              <th>Categoría</th>
-              <th>Cantidad</th>
-              <th>Precio unitario</th>
-              <th>Estado</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {bienes.map((bien) => (
-              <tr key={bien.id}>
-                <td>{bien.descripcion}</td>
-                <td>{bien.categoria}</td>
-                <td>{bien.cantidad}</td>
-                <td>${Number(bien.precio_unitario).toFixed(2)}</td>
-                <td>
-                  <span className={`etiqueta ${bien.estado === 'dado_de_baja' ? 'etiqueta--inactivo' : 'etiqueta--activo'}`}>
-                    {bien.estado.replace('_', ' ')}
-                  </span>
-                </td>
-                <td style={{ display: 'flex', gap: 6 }}>
-                  <button type="button" className="boton-secundario" onClick={() => abrirEditar(bien)}>
-                    Editar
-                  </button>
-                  {bien.estado !== 'dado_de_baja' && (
-                    <button type="button" className="boton-secundario" onClick={() => darDeBaja(bien)}>
-                      Dar de baja
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {modalAbierto && (
-        <div className="modal-fondo" onClick={() => setModalAbierto(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{bienEdicion ? 'Editar bien' : 'Nuevo bien'}</h2>
-            <form onSubmit={handleSubmit(guardarBien)} noValidate>
-              <div className="campo">
-                <label htmlFor="descripcion">Descripción *</label>
-                <input id="descripcion" {...register('descripcion')} />
-                {errors.descripcion && <p className="campo-error">{errors.descripcion.message}</p>}
-              </div>
-              <div className="campo">
-                <label htmlFor="categoria">Categoría *</label>
-                <input id="categoria" {...register('categoria')} />
-                {errors.categoria && <p className="campo-error">{errors.categoria.message}</p>}
-              </div>
-              <div className="campo">
-                <label htmlFor="cantidad">Cantidad *</label>
-                <input id="cantidad" type="number" {...register('cantidad')} />
-                {errors.cantidad && <p className="campo-error">{errors.cantidad.message}</p>}
-              </div>
-              <div className="campo">
-                <label htmlFor="precio_unitario">Precio unitario *</label>
-                <input id="precio_unitario" type="number" step="0.01" {...register('precio_unitario')} />
-                {errors.precio_unitario && <p className="campo-error">{errors.precio_unitario.message}</p>}
-              </div>
-              <div className="campo">
-                <label htmlFor="estado">Estado *</label>
-                <select id="estado" {...register('estado')}>
-                  {catalogos?.estadoBien.map((opcion) => (
-                    <option key={opcion.codigo} value={opcion.codigo}>
-                      {opcion.etiqueta}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="campo">
-                <label htmlFor="observaciones">Observaciones</label>
-                <input id="observaciones" {...register('observaciones')} />
-              </div>
-
-              {errorFormulario && <p className="campo-error">{errorFormulario}</p>}
-
-              <div className="modal__acciones">
-                <button type="button" className="boton-secundario" onClick={() => setModalAbierto(false)}>
-                  Cancelar
-                </button>
-                <button type="submit">Guardar</button>
-              </div>
-            </form>
+      <section aria-labelledby="inv-totales">
+        <h2 className="titulo-seccion" id="inv-totales">
+          Inventario de {propiedadNombre}
+        </h2>
+        <div className="kpis">
+          <div className="kpi">
+            <span className="kpi__etiqueta">Valor total (bienes activos)</span>
+            <span className="kpi__valor cifra">{consulta.datos ? moneda(consulta.datos.valorTotal) : '—'}</span>
+          </div>
+          <div className="kpi">
+            <span className="kpi__etiqueta">Bienes activos</span>
+            <span className="kpi__valor">{consulta.datos ? `${activos} de ${bienes.length}` : '—'}</span>
           </div>
         </div>
+      </section>
+
+      {consulta.cargandoInicial ? (
+        <EsqueletoTabla columnas={5} />
+      ) : consulta.error && !consulta.datos ? (
+        <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />
+      ) : bienes.length === 0 ? (
+        <EstadoVacio
+          titulo="Sin bienes registrados"
+          accion={
+            <button type="button" onClick={abrirAlta}>
+              Registrar el primer bien
+            </button>
+          }
+        >
+          Registra los muebles y equipos de {propiedadNombre} para generar el acta de entrega.
+        </EstadoVacio>
+      ) : (
+        <>
+          {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
+          <AreaTabla etiqueta={`Bienes de ${propiedadNombre}`} actualizando={consulta.actualizando}>
+            <table className="tabla tabla--responsiva">
+              <thead>
+                <tr>
+                  <th scope="col">Descripción</th>
+                  <th scope="col" className="col-secundaria">
+                    Categoría
+                  </th>
+                  <th scope="col" className="cifra">
+                    Cant.
+                  </th>
+                  <th scope="col" className="cifra col-secundaria">
+                    Precio unitario
+                  </th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">
+                    <span className="sr-only">Acciones</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {bienes.map((bien) => {
+                  const baja = bien.estado === DADO_DE_BAJA
+                  return (
+                    <tr key={bien.id}>
+                      <td>
+                        <strong className="celda-principal">{bien.descripcion}</strong>
+                        <span className="celda-detalle-movil">
+                          {etiquetaCodigo(bien.categoria)} · {moneda(bien.precio_unitario)}
+                        </span>
+                      </td>
+                      <td className="col-secundaria">{etiquetaCodigo(bien.categoria)}</td>
+                      <td className="cifra">{bien.cantidad}</td>
+                      <td className="cifra col-secundaria">{moneda(bien.precio_unitario)}</td>
+                      <td>
+                        <span className={`etiqueta ${baja ? 'etiqueta--neutral' : 'etiqueta--activo'}`}>{etiquetaCodigo(bien.estado)}</span>
+                      </td>
+                      <td className="celda-acciones">
+                        <div className="acciones-en-linea">
+                          <button type="button" className="boton-secundario boton-pequeno" onClick={() => abrirEditar(bien)}>
+                            Editar<span className="sr-only"> {bien.descripcion}</span>
+                          </button>
+                          {!baja && (
+                            <button
+                              type="button"
+                              className="boton-secundario boton-pequeno"
+                              onClick={() => {
+                                setErrorBaja(null)
+                                setBienBaja(bien)
+                              }}
+                            >
+                              Dar de baja<span className="sr-only"> {bien.descripcion}</span>
+                            </button>
+                          )}
+                        </div>
+                        <div className="acciones-en-menu">
+                          <MenuAcciones
+                            etiqueta={`Acciones de ${bien.descripcion}`}
+                            acciones={[
+                              { etiqueta: 'Editar', onClick: () => abrirEditar(bien) },
+                              ...(baja ? [] : [{ etiqueta: 'Dar de baja', onClick: () => setBienBaja(bien) }]),
+                            ]}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </AreaTabla>
+        </>
+      )}
+
+      {bienBaja && (
+        <Confirmacion
+          titulo="¿Dar de baja este bien?"
+          textoConfirmar="Dar de baja"
+          peligro
+          procesando={procesandoBaja}
+          error={errorBaja}
+          onConfirmar={confirmarBaja}
+          onCancelar={() => setBienBaja(null)}
+        >
+          <p>
+            <strong>{bienBaja.descripcion}</strong> ({bienBaja.cantidad} × {moneda(bienBaja.precio_unitario)}) de{' '}
+            <strong>{propiedadNombre}</strong>.
+          </p>
+          <p>Dejará de contar en el valor total y en el acta de entrega. Seguirá visible en el listado como «Dado de baja».</p>
+        </Confirmacion>
+      )}
+
+      {modalAbierto && (
+        <Dialogo
+          titulo={bienEdicion ? `Editar bien — ${bienEdicion.descripcion}` : 'Nuevo bien'}
+          descripcion={propiedadNombre}
+          onCerrar={() => setModalAbierto(false)}
+          bloqueado={isSubmitting}
+        >
+          <form onSubmit={handleSubmit(guardarBien)} noValidate>
+            <div className="campo">
+              <label htmlFor="descripcion">Descripción *</label>
+              <input {...propsCampo('descripcion', errors.descripcion)} {...register('descripcion')} />
+              <ErrorCampo id="descripcion" error={errors.descripcion} />
+            </div>
+            <div className="campo">
+              <label htmlFor="categoria">Categoría *</label>
+              <input {...propsCampo('categoria', errors.categoria)} {...register('categoria')} />
+              <ErrorCampo id="categoria" error={errors.categoria} />
+            </div>
+            <div className="rejilla-formulario">
+              <div className="campo">
+                <label htmlFor="cantidad">Cantidad *</label>
+                <input type="number" min="1" inputMode="numeric" {...propsCampo('cantidad', errors.cantidad)} {...register('cantidad')} />
+                <ErrorCampo id="cantidad" error={errors.cantidad} />
+              </div>
+              <div className="campo">
+                <label htmlFor="precio_unitario">Precio unitario (USD) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  inputMode="decimal"
+                  {...propsCampo('precio_unitario', errors.precio_unitario)}
+                  {...register('precio_unitario')}
+                />
+                <ErrorCampo id="precio_unitario" error={errors.precio_unitario} />
+              </div>
+            </div>
+            <div className="campo">
+              <label htmlFor="estado">Estado *</label>
+              <select {...propsCampo('estado', errors.estado)} {...register('estado')}>
+                {catalogos?.estadoBien.map((opcion) => (
+                  <option key={opcion.codigo} value={opcion.codigo}>
+                    {opcion.etiqueta}
+                  </option>
+                ))}
+              </select>
+              <ErrorCampo id="estado" error={errors.estado} />
+            </div>
+            <div className="campo">
+              <label htmlFor="observaciones">Observaciones</label>
+              <input id="observaciones" {...register('observaciones')} />
+            </div>
+
+            {errorFormulario && (
+              <p className="alerta alerta--error" role="alert">
+                {errorFormulario}
+              </p>
+            )}
+
+            <div className="modal__acciones">
+              <button type="button" className="boton-secundario" onClick={() => setModalAbierto(false)} disabled={isSubmitting}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+                {isSubmitting ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
+          </form>
+        </Dialogo>
       )}
     </div>
   )

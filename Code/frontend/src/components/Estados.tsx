@@ -42,6 +42,23 @@ export function EstadoVacio({ titulo, children, accion }: { titulo: string; chil
   )
 }
 
+/**
+ * Contenedor de tabla: en pantallas estrechas se desplaza dentro de sí mismo (nunca la página),
+ * con nombre accesible y foco de teclado para poder desplazarlo.
+ */
+export function AreaTabla({ etiqueta, actualizando, children }: { etiqueta: string; actualizando?: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={`tabla-contenedor${actualizando ? ' tabla-contenedor--actualizando' : ''}`}
+      role="region"
+      aria-label={etiqueta}
+      tabIndex={0}
+    >
+      {children}
+    </div>
+  )
+}
+
 // Indicador de actualización: los datos anteriores siguen visibles mientras llega la nueva consulta.
 export function IndicadorActualizando({ activo }: { activo: boolean }) {
   return (

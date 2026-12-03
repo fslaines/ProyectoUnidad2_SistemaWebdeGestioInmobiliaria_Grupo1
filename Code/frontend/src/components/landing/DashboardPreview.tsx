@@ -52,7 +52,7 @@ function VistaResumen({ resaltar }: { resaltar: boolean }) {
           <tr>
             <th>Propiedad</th>
             <th>Estado</th>
-            <th>Vence</th>
+            <th className="cifra">Vence</th>
           </tr>
         </thead>
         <tbody>

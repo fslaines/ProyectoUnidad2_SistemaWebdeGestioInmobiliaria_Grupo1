@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { api } from '../api/cliente'
 import { EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { useCatalogos } from '../hooks/useCatalogos'
+import { useColores } from '../hooks/useColores'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
 import { etiquetaCodigo, mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
@@ -25,15 +26,16 @@ interface Consolidado {
   utilidad_neta: number
 }
 
-// Mismos colores de serie en toda la app (ingresos = azul de marca).
+// Mismas series y colores en toda la app (tokens --color-serie-*); la leyenda las nombra.
 const SERIES = [
-  { clave: 'ingresos', nombre: 'Ingresos', color: '#3E83F7' },
-  { clave: 'egresos', nombre: 'Egresos', color: '#F08A5D' },
-  { clave: 'comision', nombre: 'Comisión', color: '#9B7BEA' },
-  { clave: 'utilidad', nombre: 'Utilidad neta', color: '#2FA36B' },
+  { clave: 'ingresos', nombre: 'Ingresos' },
+  { clave: 'egresos', nombre: 'Egresos' },
+  { clave: 'comision', nombre: 'Comisión' },
+  { clave: 'utilidad', nombre: 'Utilidad neta' },
 ] as const
 
 export function Reportes() {
+  const colores = useColores()
   const catalogos = useCatalogos()
   const opciones = useOpcionesPropiedades()
   const [params, setParams] = useSearchParams()
@@ -200,13 +202,13 @@ export function Reportes() {
             <div className="grafico__lienzo">
               <ResponsiveContainer>
                 <BarChart data={datosGrafico} margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5EAF2" vertical={false} />
-                  <XAxis dataKey="nombre" tick={{ fontSize: 11, fill: '#475569' }} interval={0} angle={-20} textAnchor="end" height={60} />
-                  <YAxis tick={{ fontSize: 11, fill: '#475569' }} tickFormatter={(v: number) => moneda(v, { sinDecimales: true })} width={80} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={colores.rejilla} vertical={false} />
+                  <XAxis dataKey="nombre" tick={{ fontSize: 11, fill: colores.eje }} interval={0} angle={-20} textAnchor="end" height={60} />
+                  <YAxis tick={{ fontSize: 11, fill: colores.eje }} tickFormatter={(v: number) => moneda(v, { sinDecimales: true })} width={80} />
                   <Tooltip formatter={(valor) => moneda(Number(valor))} />
                   <Legend wrapperStyle={{ fontSize: 13 }} />
                   {SERIES.map((serie) => (
-                    <Bar key={serie.clave} dataKey={serie.clave} fill={serie.color} name={serie.nombre} radius={[4, 4, 0, 0]} />
+                    <Bar key={serie.clave} dataKey={serie.clave} fill={colores[serie.clave]} name={serie.nombre} radius={[4, 4, 0, 0]} />
                   ))}
                 </BarChart>
               </ResponsiveContainer>

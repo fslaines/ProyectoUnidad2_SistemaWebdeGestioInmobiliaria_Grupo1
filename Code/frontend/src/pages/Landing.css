@@ -3,7 +3,7 @@
 .landing {
   --landing-ancho: 1200px;
   --landing-radio: 18px;
-  --landing-sombra: 0 30px 70px -25px rgba(16, 24, 40, 0.22);
+  --landing-sombra: var(--sombra-flotante);
 
   background: var(--color-fondo);
   color: var(--color-texto);
@@ -44,7 +44,7 @@ a.landing-boton--primario,
 .landing-boton--primario {
   background: var(--color-boton);
   color: var(--color-boton-texto);
-  box-shadow: 0 12px 24px -12px rgba(36, 92, 203, 0.6);
+  box-shadow: var(--sombra-boton);
 }
 
 a.landing-boton--primario:hover,
@@ -63,7 +63,7 @@ a.landing-boton--secundario,
 
 .landing-boton--secundario:hover {
   background: var(--color-fondo);
-  border-color: #cfd8e6;
+  border-color: var(--color-borde-fuerte);
   transform: translateY(-1px);
 }
 
@@ -91,7 +91,7 @@ a.landing-boton--secundario,
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(250, 251, 253, 0.88);
+  background: var(--color-cristal);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--color-borde);
 }
@@ -116,6 +116,27 @@ a.landing-boton--secundario,
   gap: 4px;
 }
 
+.landing-nav__acceso {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 20px;
+  border-left: 1px solid var(--color-borde);
+}
+
+.landing-nav__pregunta {
+  font-size: 13.5px;
+  color: var(--color-texto-suave);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .landing-nav__acceso {
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
 .landing-nav__enlaces a {
   color: var(--color-texto-suave);
   text-decoration: none;
@@ -130,7 +151,7 @@ a.landing-boton--secundario,
 
 .landing-nav__enlaces a:hover {
   color: var(--color-texto);
-  background: rgba(17, 24, 39, 0.04);
+  background: color-mix(in srgb, var(--color-texto) 4%, transparent);
 }
 
 /* En móvil «Funciones» y «Demo» siguen accesibles, más compactos. */
@@ -177,22 +198,24 @@ a.landing-boton--secundario,
 
 /* ---------- Hero ---------- */
 
+/* Hero compacto: a 1440×900 se ven el titular, el CTA y una porción útil del dashboard. */
 .landing-hero {
   position: relative;
-  padding: 72px 24px 56px;
+  padding: 48px 24px 40px;
   text-align: center;
   isolation: isolate;
 }
 
+/* El halo vive detrás de la ventana (no del titular) y con menos intensidad. */
 .landing-hero__halo {
   --halo-desplazamiento: 0px;
   position: absolute;
-  inset: -10% -10% 12%;
+  inset: 28% -8% -4%;
   z-index: -1;
   background:
-    radial-gradient(40% 35% at 25% 30%, color-mix(in srgb, var(--color-halo-hielo) 85%, transparent), transparent 70%),
-    radial-gradient(35% 32% at 75% 22%, color-mix(in srgb, var(--color-halo-lila) 80%, transparent), transparent 70%),
-    radial-gradient(45% 38% at 55% 68%, color-mix(in srgb, var(--color-halo-menta) 75%, transparent), transparent 70%);
+    radial-gradient(38% 40% at 22% 40%, color-mix(in srgb, var(--color-halo-hielo) 70%, transparent), transparent 70%),
+    radial-gradient(34% 36% at 80% 30%, color-mix(in srgb, var(--color-halo-lila) 60%, transparent), transparent 70%),
+    radial-gradient(45% 40% at 55% 80%, color-mix(in srgb, var(--color-halo-menta) 60%, transparent), transparent 70%);
   filter: blur(40px);
   transform: translate3d(0, var(--halo-desplazamiento), 0);
   pointer-events: none;
@@ -205,44 +228,44 @@ a.landing-boton--secundario,
 
 /* Titular, texto y CTA visibles desde el primer render: no dependen de ninguna animación. */
 .landing-hero__titular {
-  font-size: clamp(2.1rem, 1.2rem + 5vw, 4.5rem);
+  font-size: clamp(2.1rem, 1.3rem + 4vw, 3.9rem);
   line-height: 1.05;
   letter-spacing: -0.02em;
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   font-weight: 800;
   text-wrap: balance;
 }
 
 .landing-hero__descripcion {
-  font-size: clamp(1rem, 0.5rem + 1.1vw, 1.25rem);
+  font-size: clamp(1rem, 0.6rem + 0.9vw, 1.2rem);
   line-height: 1.5;
   color: var(--color-texto-suave);
-  margin: 0 auto 28px;
-  max-width: 640px;
-  text-wrap: pretty;
+  margin: 0 auto 24px;
+  max-width: 560px;
+  text-wrap: balance;
 }
 
 .landing-hero__acciones {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 18px 24px;
+  gap: 16px 24px;
   flex-wrap: wrap;
-  margin-bottom: 56px;
+  margin-bottom: 36px;
 }
 
 /* ---------- Ventana del dashboard (hero) ---------- */
 
 .landing-hero__ventana {
   position: relative;
-  max-width: 980px;
+  max-width: 1000px;
   margin-inline: auto;
   background: var(--color-superficie);
   border: 1px solid var(--color-borde);
   border-radius: var(--landing-radio);
   box-shadow: var(--landing-sombra);
   overflow: hidden;
-  animation: landing-ventana 0.52s cubic-bezier(0.2, 0.7, 0.2, 1) 0.08s both;
+  animation: landing-ventana 0.52s var(--curva) 0.08s both;
 }
 
 @keyframes landing-ventana {
@@ -254,44 +277,67 @@ a.landing-boton--secundario,
 
 .landing-hero__ventana-barra {
   display: flex;
-  gap: 6px;
-  padding: 12px 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 16px;
   border-bottom: 1px solid var(--color-borde);
-  background: #fcfdff;
+  background: var(--color-superficie-sutil);
+}
+
+.landing-hero__puntos {
+  display: flex;
+  gap: 6px;
 }
 
 .landing-hero__punto {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--color-borde);
+  background: var(--color-borde-fuerte);
 }
 
+.landing-hero__ventana-titulo {
+  flex: 1;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--color-texto-suave);
+  font-weight: 600;
+}
+
+/* Botón de reproducir en la barra: círculo de acción + etiqueta, nunca sobre los datos. */
 .landing-hero__reproducir {
-  position: absolute;
-  left: 50%;
-  top: 55%;
-  width: 68px;
-  height: 68px;
-  margin: -34px 0 0 -34px;
-  border-radius: 50%;
-  background: var(--color-boton);
-  color: #fff;
-  border: 4px solid #fff;
-  box-shadow: 0 16px 32px -10px rgba(36, 92, 203, 0.55);
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0 0 0 4px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 16px 4px 4px;
+  border-radius: 999px;
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  border: 1px solid var(--color-borde-fuerte);
+  font-weight: 700;
+  font-size: 13.5px;
   cursor: pointer;
   transition:
-    transform var(--duracion) var(--curva),
+    border-color var(--duracion) var(--curva),
     box-shadow var(--duracion) var(--curva);
 }
 
 .landing-hero__reproducir:hover {
-  transform: scale(1.06);
-  box-shadow: 0 20px 36px -10px rgba(36, 92, 203, 0.6);
+  border-color: var(--color-primario);
+  box-shadow: var(--sombra-boton);
+}
+
+.landing-hero__reproducir-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--color-boton);
+  color: var(--color-boton-texto);
+  padding-left: 2px;
 }
 
 /* ---------- Mini dashboard (hero + demo) ---------- */
@@ -306,7 +352,7 @@ a.landing-boton--secundario,
 }
 
 .mini-dashboard__sidebar {
-  background: #f8fafc;
+  background: var(--color-superficie-sutil);
   border-right: 1px solid var(--color-borde);
   padding: 18px 12px;
   display: flex;
@@ -619,7 +665,7 @@ a.landing-boton--secundario,
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(17, 24, 39, 0.55);
+  background: var(--color-velo);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -641,7 +687,7 @@ a.landing-boton--secundario,
   flex-direction: column;
   background: var(--color-superficie);
   border-radius: 20px;
-  box-shadow: var(--landing-sombra, 0 30px 70px -25px rgba(16, 24, 40, 0.3));
+  box-shadow: var(--sombra-flotante);
   font-family: var(--fuente);
   color: var(--color-texto);
   animation: demo-panel 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -728,7 +774,7 @@ a.landing-boton--secundario,
 .demo-overlay__paso--activo {
   border-color: var(--color-primario);
   color: var(--color-texto);
-  background: color-mix(in srgb, var(--color-primario) 6%, #fff);
+  background: color-mix(in srgb, var(--color-primario) 6%, var(--color-superficie));
 }
 
 .demo-overlay__paso-numero {
@@ -747,7 +793,7 @@ a.landing-boton--secundario,
 .demo-overlay__paso--hecho .demo-overlay__paso-numero {
   background: var(--color-boton);
   border-color: var(--color-boton);
-  color: #fff;
+  color: var(--color-boton-texto);
 }
 
 .demo-overlay__barra {
@@ -792,7 +838,7 @@ a.landing-boton--secundario,
   margin-top: 14px;
   padding: 16px;
   border-radius: 14px;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--color-halo-hielo) 60%, #fff), color-mix(in srgb, var(--color-halo-menta) 50%, #fff));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--color-halo-hielo) 60%, var(--color-superficie)), color-mix(in srgb, var(--color-halo-menta) 50%, var(--color-superficie)));
   border: 1px solid var(--color-borde);
   animation: demo-paso 0.22s var(--curva) both;
 }
@@ -835,7 +881,7 @@ a.landing-boton--secundario,
 }
 
 .demo-overlay__control:hover {
-  background: #eef1f6;
+  background: var(--color-neutral-fondo);
   box-shadow: none;
 }
 
@@ -875,7 +921,7 @@ a.landing-boton--secundario,
   border: 1px solid var(--color-borde);
   border-radius: var(--landing-radio);
   padding: 24px;
-  box-shadow: 0 16px 36px -22px rgba(16, 24, 40, 0.2);
+  box-shadow: var(--sombra-suave);
   transition:
     opacity 0.45s ease,
     transform 0.45s ease,
@@ -990,7 +1036,7 @@ a.landing-boton--secundario,
   border: 1px solid var(--color-borde);
   border-radius: 24px;
   padding: 40px 32px;
-  box-shadow: 0 24px 48px -30px rgba(16, 24, 40, 0.25);
+  box-shadow: var(--sombra-suave);
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -1063,11 +1109,15 @@ a.landing-boton--secundario,
   }
 
   .landing-hero {
-    padding: 40px 16px 32px;
+    padding: 36px 16px 32px;
   }
 
   .landing-hero__acciones {
-    margin-bottom: 32px;
+    margin-bottom: 28px;
+  }
+
+  .landing-nav__pregunta {
+    display: none;
   }
 
   .landing-features {
@@ -1088,12 +1138,11 @@ a.landing-boton--secundario,
     animation-duration: 0.45s;
   }
 
-  .landing-hero__reproducir {
-    width: 56px;
-    height: 56px;
-    margin: -28px 0 0 -28px;
+  .landing-hero__ventana-titulo {
+    visibility: hidden;
   }
 
+  /* Móvil: resumen legible (KPI + lista de 2 filas), no la versión de escritorio encogida. */
   .mini-dashboard__contenido {
     padding: 12px;
   }
