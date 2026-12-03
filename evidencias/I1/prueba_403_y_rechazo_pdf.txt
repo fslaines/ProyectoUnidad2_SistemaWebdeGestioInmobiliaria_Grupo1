@@ -1,0 +1,22 @@
+Evidencia automatizada — pruebas contra la VM (http://192.168.61.130/) vía Apache
+Fecha: 2026-12-03
+
+=== Prueba 1: 403 por rol (usuario asistente intentando ver /api/usuarios) ===
+Login: POST /api/auth/login  { "email": "asistente.demo@casacontrol.test", "clave": "Asistente123!" }
+→ 200, rol devuelto: "asistente"
+
+Request: GET /api/usuarios  (con el token del asistente)
+→ HTTP 403 (acceso denegado)
+
+Esto confirma RN de permisos por rol (Fase 1, "listo cuando": un asistente recibe 403 en /api/usuarios).
+Para la captura de pantalla: iniciar sesión en el navegador como asistente.demo@casacontrol.test / Asistente123!
+e intentar entrar a la pantalla de Usuarios y roles (PANT-08) — debe mostrar "Acceso denegado".
+
+=== Prueba 2: archivo no-PDF rechazado al crear un contrato ===
+Request: POST /api/contratos (multipart, campo "pdf" con un archivo .txt en vez de PDF)
+→ HTTP 415
+→ Body: {"error":"archivo_invalido","mensaje":"Debes adjuntar el contrato en PDF (máx. 10 MB)"}
+
+Esto confirma RNF-09 (validación de extensión/MIME/firma %PDF en modules/archivos).
+Para la captura de pantalla: en PANT-03 (Contratos), intentar subir un .txt o .jpg en el campo del PDF del contrato
+y mostrar el mensaje de error que devuelve el formulario.

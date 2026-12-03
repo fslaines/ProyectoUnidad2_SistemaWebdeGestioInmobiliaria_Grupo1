@@ -42,6 +42,18 @@ const esquemaPropiedad = z
 type FormularioPropiedad = z.output<typeof esquemaPropiedad>
 type FormularioPropiedadEntrada = z.input<typeof esquemaPropiedad>
 
+const esquemaEditarPropiedad = z.object({
+  nombre: z.string().min(1, 'El nombre es obligatorio'),
+  ubicacion: z.string().min(1, 'La ubicación es obligatoria'),
+  clasificacion: z.string().min(1, 'Selecciona una clasificación'),
+  metros_cuadrados: z.coerce.number().positive('Debe ser mayor a 0'),
+  infraestructura: z.string().optional(),
+  estado: z.enum(['rentada', 'libre', 'mantenimiento']),
+})
+
+type FormularioEditarPropiedad = z.output<typeof esquemaEditarPropiedad>
+type FormularioEditarPropiedadEntrada = z.input<typeof esquemaEditarPropiedad>
+
 const esquemaModalidad = z.object({
   tipo_renta: z.string().min(1, 'Selecciona un tipo de renta'),
   desde: z.string().min(1, 'La fecha es obligatoria'),
@@ -68,6 +80,9 @@ export function Propiedades() {
   const [propiedadModalidad, setPropiedadModalidad] = useState<Propiedad | null>(null)
   const [historial, setHistorial] = useState<PeriodoModalidad[]>([])
   const [errorModalidad, setErrorModalidad] = useState<string | null>(null)
+
+  const [propiedadEditar, setPropiedadEditar] = useState<Propiedad | null>(null)
+  const [errorEditar, setErrorEditar] = useState<string | null>(null)
 
   async function cargarPropiedades() {
     setCargando(true)
@@ -124,6 +139,42 @@ export function Propiedades() {
       const mensaje =
         (error as { response?: { data?: { mensaje?: string } } }).response?.data?.mensaje ?? 'No se pudo guardar'
       setErrorFormulario(mensaje)
+    }
+  }
+
+  const {
+    register: registrarEditar,
+    handleSubmit: handleSubmitEditar,
+    reset: resetEditar,
+    formState: { errors: errorsEditar },
+  } = useForm<FormularioEditarPropiedadEntrada, unknown, FormularioEditarPropiedad>({
+    resolver: zodResolver(esquemaEditarPropiedad),
+  })
+
+  function abrirEditar(propiedad: Propiedad) {
+    setErrorEditar(null)
+    resetEditar({
+      nombre: propiedad.nombre,
+      ubicacion: propiedad.ubicacion,
+      clasificacion: propiedad.clasificacion,
+      metros_cuadrados: propiedad.metros_cuadrados,
+      infraestructura: propiedad.infraestructura ?? '',
+      estado: propiedad.estado,
+    })
+    setPropiedadEditar(propiedad)
+  }
+
+  async function guardarEdicion(datos: FormularioEditarPropiedad) {
+    if (!propiedadEditar) return
+    setErrorEditar(null)
+    try {
+      await api.put(`/propiedades/${propiedadEditar.id}`, datos)
+      setPropiedadEditar(null)
+      await cargarPropiedades()
+    } catch (error) {
+      const mensaje =
+        (error as { response?: { data?: { mensaje?: string } } }).response?.data?.mensaje ?? 'No se pudo guardar'
+      setErrorEditar(mensaje)
     }
   }
 
@@ -228,6 +279,9 @@ export function Propiedades() {
                   <span className={`etiqueta ${ETIQUETA_ESTADO[propiedad.estado]}`}>{propiedad.estado}</span>
                 </td>
                 <td>
+                  <button type="button" className="boton-secundario" onClick={() => abrirEditar(propiedad)}>
+                    Editar
+                  </button>{' '}
                   <button type="button" className="boton-secundario" onClick={() => abrirModalidad(propiedad)}>
                     Cambiar modalidad
                   </button>
@@ -312,6 +366,68 @@ export function Propiedades() {
 
               <div className="modal__acciones">
                 <button type="button" className="boton-secundario" onClick={() => setModalAltaAbierto(false)}>
+                  Cancelar
+                </button>
+                <button type="submit">Guardar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {propiedadEditar && (
+        <div className="modal-fondo" onClick={() => setPropiedadEditar(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Editar propiedad — {propiedadEditar.nombre}</h2>
+            <form onSubmit={handleSubmitEditar(guardarEdicion)} noValidate>
+              <div className="campo">
+                <label htmlFor="editar_nombre">Nombre *</label>
+                <input id="editar_nombre" {...registrarEditar('nombre')} />
+                {errorsEditar.nombre && <p className="campo-error">{errorsEditar.nombre.message}</p>}
+              </div>
+              <div className="campo">
+                <label htmlFor="editar_ubicacion">Ubicación *</label>
+                <input id="editar_ubicacion" {...registrarEditar('ubicacion')} />
+                {errorsEditar.ubicacion && <p className="campo-error">{errorsEditar.ubicacion.message}</p>}
+              </div>
+              <div className="campo">
+                <label htmlFor="editar_clasificacion">Clasificación *</label>
+                <select id="editar_clasificacion" {...registrarEditar('clasificacion')}>
+                  {catalogos?.clasificacion.map((opcion) => (
+                    <option key={opcion.codigo} value={opcion.codigo}>
+                      {opcion.etiqueta}
+                    </option>
+                  ))}
+                </select>
+                {errorsEditar.clasificacion && <p className="campo-error">{errorsEditar.clasificacion.message}</p>}
+              </div>
+              <div className="campo">
+                <label htmlFor="editar_metros_cuadrados">Metros cuadrados *</label>
+                <input id="editar_metros_cuadrados" type="number" step="0.01" {...registrarEditar('metros_cuadrados')} />
+                {errorsEditar.metros_cuadrados && <p className="campo-error">{errorsEditar.metros_cuadrados.message}</p>}
+              </div>
+              <div className="campo">
+                <label htmlFor="editar_infraestructura">Infraestructura</label>
+                <input id="editar_infraestructura" {...registrarEditar('infraestructura')} />
+              </div>
+              <div className="campo">
+                <label htmlFor="editar_estado">Estado *</label>
+                <select id="editar_estado" {...registrarEditar('estado')}>
+                  <option value="libre">Libre</option>
+                  <option value="rentada">Rentada</option>
+                  <option value="mantenimiento">Mantenimiento</option>
+                </select>
+                {propiedadEditar.tipo_renta && (
+                  <p style={{ fontSize: 12, color: 'var(--color-texto-tenue, #777)', marginTop: 4 }}>
+                    Tipo de renta actual: {propiedadEditar.tipo_renta} (usa "Cambiar modalidad" para cambiarlo)
+                  </p>
+                )}
+              </div>
+
+              {errorEditar && <p className="campo-error">{errorEditar}</p>}
+
+              <div className="modal__acciones">
+                <button type="button" className="boton-secundario" onClick={() => setPropiedadEditar(null)}>
                   Cancelar
                 </button>
                 <button type="submit">Guardar</button>

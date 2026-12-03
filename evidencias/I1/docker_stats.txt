@@ -1,0 +1,22 @@
+Evidencia de consumo de memoria — VM Ubuntu 22.04 (192.168.61.130)
+Límite objetivo del plan: < 600 MB total.
+
+=== docker stats --no-stream (justo después de `docker compose up -d --build`) ===
+CONTAINER ID   NAME               CPU %     MEM USAGE / LIMIT   MEM %     NET I/O         BLOCK I/O     PIDS
+8de4a4232534   inmobiliaria_web   0.00%     3.785MiB / 64MiB    5.91%     810B / 126B     0B / 24.6kB   3
+948622c283a8   inmobiliaria_api   0.00%     26.1MiB / 192MiB    13.59%    852B / 126B     0B / 0B       11
+0ed2f9705aff   inmobiliaria_db    0.04%     30.01MiB / 256MiB   11.72%    1.56kB / 126B   0B / 110MB    6
+Total aproximado: ~60 MB
+
+=== docker stats --no-stream (después de `docker compose down && docker compose up -d`, prueba de persistencia 3.4) ===
+CONTAINER ID   NAME               CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O     PIDS
+8278eef6df46   inmobiliaria_web   0.00%     3.797MiB / 64MiB    5.93%     5.88kB / 5.69kB   0B / 24.6kB   3
+9ff3dfea48d8   inmobiliaria_api   0.00%     27.7MiB / 192MiB    14.43%    6.33kB / 4.98kB   0B / 0B       11
+b7bd973e815b   inmobiliaria_db    0.05%     17.18MiB / 256MiB   6.71%     3.64kB / 3.03kB   0B / 844kB    6
+Total aproximado: ~48 MB
+
+Conclusión: el consumo total (~50-60 MB) está muy por debajo del límite de 600 MB establecido en el plan,
+incluso tras un reinicio completo de los contenedores (down + up, no solo restart).
+
+NOTA: para la entrega final, conviene correr `ssh julitobby@192.168.61.130 "cd ~/casacontrol/Code && docker stats --no-stream"`
+una vez más al momento de tomar las capturas de pantalla, para tener una captura con fecha/hora visible del propio terminal si el profesor lo pide.

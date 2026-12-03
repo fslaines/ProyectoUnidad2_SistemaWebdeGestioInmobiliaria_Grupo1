@@ -1,0 +1,16 @@
+Lista de commits — CasaControl, Incremento 1
+Generado: 2026-12-03 (desde `git log` en origin/main)
+
+b706618 2026-12-02 Julio Andrade: fase 3
+705c11f 2026-12-02 Julio Andrade: esqueleto hasta hase 3
+e1cda8b 2026-11-19 Julio Andrade: Ingreso de posgres y dockersito
+3ad42f9 2026-11-19 JavierOlmosP: Merge pull request #3 from fslaines/docs/acta-srs-v1-final
+406dcb1 2026-11-18 Francisco Laines: docs: actualiza Acta y SRS v1.0 con roles, entrevista del 17/11 y documento oficial; agrega PDF de entrega
+0259af2 2026-11-17 fslaines: Merge pull request #2 from fslaines/docs/acta-y-srs
+33cb45c 2026-11-16 Francisco Laines: docs: agrega registro de entrevista al cliente del 16/11/2026
+ed17f07 2026-11-16 Francisco Laines: docs: agrega SRS v1.0 para revision
+3f35ea3 2026-11-16 Francisco Laines: docs: agrega Acta de Inicio y Autorizacion v1.0 para revision
+6d596c7 2026-11-16 fslaines: Merge pull request #1 from fslaines/docs/estructura-inicial
+0460d71 2026-11-16 Francisco Laines: docs: agrega README con integrantes y estructura
+196d684 2026-11-16 Francisco Laines: docs: estructura inicial y README del proyecto
+2e0c3de 2026-11-16 fslaines: Initial commit

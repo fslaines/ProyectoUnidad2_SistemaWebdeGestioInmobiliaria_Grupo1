@@ -1,0 +1,75 @@
+Checklist de capturas de pantalla — Evidencias I1 (tarea 3.6 del plan)
+Accede a la app en: http://192.168.61.130/  (ya pasa por Apache, no uses :8080)
+
+Credenciales:
+- Administrador:   admin@casacontrol.test / (ver mensaje de Claude en el chat de esta sesión, no se guarda en este archivo por seguridad)
+- Propietario demo: propietario.demo@casacontrol.test / Propietario123!
+- Asistente demo:   asistente.demo@casacontrol.test / Asistente123!
+
+Ya hay datos de prueba cargados en la VM: 10 propiedades, 3 contratos, bienes de inventario y movimientos
+(usuario propietario.demo). Guarda cada captura en esta carpeta con el nombre sugerido.
+
+------------------------------------------------------------------------------------
+RF-01..04 y RF-30 — Propiedades y modalidad (PANT-02), inicia sesión como propietario.demo
+------------------------------------------------------------------------------------
+[ ] 01_propiedades_listado.png       — Pantalla de Propiedades con las 10 propiedades, KPIs y filtros visibles (RF-03).
+[ ] 02_propiedad_alta.png           — Modal de "Nueva propiedad" con los campos llenos: nombre, ubicación,
+                                       clasificación, m², infraestructura, tipo de renta (RF-01).
+[ ] 03_propiedad_editar.png         — Editando una propiedad existente, cambiando algún dato (RF-02).
+[ ] 04_propiedad_estado.png         — Cambiando el estado de una propiedad (rentada/libre/mantenimiento) (RF-04).
+[ ] 05_propiedad_modalidad.png      — Modal "Cambiar modalidad" con el historial de tipo de renta visible (RF-30).
+
+------------------------------------------------------------------------------------
+RF-05..06 — Autenticación y permisos por rol (PANT-01 / PANT-08)
+------------------------------------------------------------------------------------
+[ ] 06_login.png                    — Pantalla de login (PANT-01).
+[ ] 07_login_error.png              — Login con clave incorrecta mostrando el mensaje de error (RF-05).
+[ ] 08_menu_admin.png               — Menú lateral completo logueado como admin (ve todos los grupos) (RF-06).
+[ ] 09_menu_asistente.png           — Menú lateral logueado como asistente (solo ve Ingresos/egresos,
+                                       Reportes y Cierre) (RF-06).
+
+------------------------------------------------------------------------------------
+RF-07..09, RF-29, RF-32 — Contratos y archivos (PANT-03)
+------------------------------------------------------------------------------------
+[ ] 10_contratos_listado.png        — Listado de contratos con su estado (vigente/vencido/terminado) (RF-09).
+[ ] 11_contrato_alta.png            — Modal de alta de contrato con tipo (arrendamiento/administración/
+                                       anticresis), fechas de firma/inicio/vencimiento y garantía (RF-08, RF-32).
+[ ] 12_contrato_pdf_adjunto.png     — Mismo modal mostrando el PDF ya adjuntado/subido (RF-07).
+[ ] 13_contrato_alerta_vencimiento.png — Aviso de alerta de vencimiento de un contrato en PANT-03 o en el
+                                       layout (RF-29). (Si no hay ninguno próximo a vencer en los datos de
+                                       prueba, se puede editar la fecha_vencimiento de un contrato para
+                                       forzarlo y luego revertirla.)
+
+------------------------------------------------------------------------------------
+RF-10..12, RF-31 — Inventario y acta (PANT-04)
+------------------------------------------------------------------------------------
+[ ] 14_inventario_listado.png       — Listado de bienes de una propiedad con su valor total (RF-10, RF-12).
+[ ] 15_inventario_alta.png          — Modal de alta/edición de un bien de inventario (RF-11).
+[ ] 16_acta_pdf.png                 — Acta de entrega en PDF generada desde el botón correspondiente,
+                                       mostrando los bienes activos y el total (RF-31).
+
+------------------------------------------------------------------------------------
+RF-18..20 — Movimientos (PANT-06)
+------------------------------------------------------------------------------------
+[ ] 17_movimientos_listado.png      — Tabla de ingresos/egresos de una propiedad filtrada por mes, con los
+                                       KPIs de ingresos/egresos/saldo (RF-20).
+[ ] 18_movimiento_ingreso.png       — Registrando un ingreso (fecha, categoría, valor) (RF-18).
+[ ] 19_movimiento_egreso.png        — Registrando un egreso (fecha, categoría, valor) (RF-19).
+
+------------------------------------------------------------------------------------
+Pruebas adicionales exigidas por el plan (3.6) — ya documentadas en los .txt de esta carpeta padre,
+pero conviene tener también la captura visual:
+------------------------------------------------------------------------------------
+[ ] 20_403_asistente_usuarios.png   — Logueado como asistente.demo, intentando entrar a "Usuarios y roles"
+                                       (PANT-08) y viendo la pantalla de "Acceso denegado" (ver
+                                       prueba_403_y_rechazo_pdf.txt para el detalle vía API).
+[ ] 21_rechazo_no_pdf.png           — En el modal de alta de contrato, intentando subir un archivo .txt o
+                                       .jpg como "pdf" y viendo el mensaje de error del formulario (ver
+                                       mismo archivo .txt para el detalle vía API).
+
+------------------------------------------------------------------------------------
+Ya generados automáticamente en ../ (no hace falta repetirlos):
+------------------------------------------------------------------------------------
+- commits.txt                  → lista de commits del repo
+- docker_stats.txt             → docker stats antes/después del reinicio de contenedores
+- prueba_403_y_rechazo_pdf.txt → evidencia por API de los puntos 20 y 21 de arriba
