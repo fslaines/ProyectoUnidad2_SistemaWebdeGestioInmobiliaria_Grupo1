@@ -10,11 +10,11 @@ import { Dialogo } from '../components/Dialogo'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
-import { useCatalogos } from '../hooks/useCatalogos'
+import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
-import { etiquetaCodigo, mensajeError, mes as nombreMes, mesActual, moneda, porcentaje } from '../lib/formato'
+import { mensajeError, mes as nombreMes, mesActual, moneda, porcentaje } from '../lib/formato'
 
 interface Informe {
   id: string
@@ -321,10 +321,10 @@ export function Informes() {
                     {novedades.map((novedad) => (
                       <tr key={novedad.id}>
                         <td className="primera-mayuscula">{textoMes(novedad.mes)}</td>
-                        <td className="col-secundaria">{etiquetaCodigo(novedad.tipo)}</td>
+                        <td className="col-secundaria">{etiquetaCatalogo(catalogos?.tipoNovedad, novedad.tipo)}</td>
                         <td>
                           {novedad.descripcion}
-                          <span className="celda-detalle-movil">{etiquetaCodigo(novedad.tipo)}</span>
+                          <span className="celda-detalle-movil">{etiquetaCatalogo(catalogos?.tipoNovedad, novedad.tipo)}</span>
                         </td>
                         <td className="cifra">{moneda(novedad.costo)}</td>
                       </tr>

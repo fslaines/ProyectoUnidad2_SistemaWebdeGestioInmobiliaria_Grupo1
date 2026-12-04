@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/cliente'
 import { AvisoConfirmacion } from '../components/Confirmacion'
 import { Confirmacion } from '../components/Dialogo'
-import { EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { mensajeError, mes as nombreMes, mesActual } from '../lib/formato'
@@ -99,7 +99,7 @@ export function Cierre() {
       ) : filas.length === 0 ? (
         <EstadoVacio titulo={`Sin propiedades para ${periodo}`}>No hay propiedades con período que cerrar en este mes.</EstadoVacio>
       ) : (
-        <div className={`tabla-contenedor${consulta.actualizando ? ' tabla-contenedor--actualizando' : ''}`}>
+        <AreaTabla etiqueta={`Estado de cierre de ${periodo}`} actualizando={consulta.actualizando}>
           <table className="tabla tabla--responsiva">
             <caption className="sr-only">Estado de cierre de {periodo}</caption>
             <thead>
@@ -155,7 +155,7 @@ export function Cierre() {
               ))}
             </tbody>
           </table>
-        </div>
+        </AreaTabla>
       )}
 
       {filaCerrar && (

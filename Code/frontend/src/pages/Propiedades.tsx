@@ -1,19 +1,22 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { api } from '../api/cliente'
+import { CamposContrato } from '../components/CamposContrato'
 import { AvisoConfirmacion } from '../components/Confirmacion'
 import { Dialogo } from '../components/Dialogo'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
-import { EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
 import { MenuAcciones } from '../components/MenuAcciones'
-import { useCatalogos } from '../hooks/useCatalogos'
+import { useAuth } from '../context/AuthContext'
+import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
-import { etiquetaCodigo, fecha, hoyIso, mensajeError } from '../lib/formato'
+import { esquemaDatosContrato, formDataContrato, VALORES_INICIALES_CONTRATO, type DatosContrato, type DatosContratoEntrada } from '../lib/contrato'
+import { fecha, hoyIso, mensajeError } from '../lib/formato'
 
 interface Propiedad {
   id: string
@@ -145,9 +148,18 @@ export function Propiedades() {
 
   const { mensaje: confirmacion, confirmar } = useConfirmacion()
 
-  // ---------- Alta ----------
+  // ---------- Alta: la propiedad y, si se marca, su contrato ----------
+  const { sesion } = useAuth()
+  const puedeRegistrarContratos = !!sesion?.permisos.contratos
   const [modalAltaAbierto, setModalAltaAbierto] = useState(false)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
+  const [agregarContrato, setAgregarContrato] = useState(false)
+  const [archivoContrato, setArchivoContrato] = useState<File | null>(null)
+  const [errorArchivoContrato, setErrorArchivoContrato] = useState<string | null>(null)
+  // Si la propiedad se guardó pero el contrato no, el reintento solo envía el contrato (sin duplicar la propiedad).
+  const [propiedadCreada, setPropiedadCreada] = useState<{ id: string; nombre: string } | null>(null)
+  const seccionContratoRef = useRef<HTMLFieldSetElement>(null)
+
   const {
     register,
     handleSubmit,
@@ -160,23 +172,108 @@ export function Propiedades() {
   })
   const estadoSeleccionado = watch('estado')
 
+  const {
+    register: registrarContrato,
+    handleSubmit: handleSubmitContrato,
+    reset: resetContrato,
+    watch: watchContrato,
+    trigger: validarContrato,
+    formState: { errors: errorsContrato, isSubmitting: guardandoContrato },
+  } = useForm<DatosContratoEntrada, unknown, DatosContrato>({ resolver: zodResolver(esquemaDatosContrato) })
+  const tipoContrato = watchContrato('tipo')
+  const guardandoAlta = isSubmitting || guardandoContrato
+
   function abrirAlta() {
     setErrorFormulario(null)
     reset({ nombre: '', ubicacion: '', clasificacion: '', metros_cuadrados: undefined, infraestructura: '', estado: 'libre', tipo_renta: '' })
+    resetContrato(VALORES_INICIALES_CONTRATO)
+    setAgregarContrato(false)
+    setArchivoContrato(null)
+    setErrorArchivoContrato(null)
+    setPropiedadCreada(null)
     setModalAltaAbierto(true)
   }
 
-  async function guardarPropiedad(datos: FormularioPropiedad) {
-    setErrorFormulario(null)
+  function cerrarAlta() {
+    setModalAltaAbierto(false)
+    // La propiedad ya existe aunque el contrato haya quedado pendiente: se refleja en el listado.
+    if (propiedadCreada) void consulta.recargar()
+  }
+
+  function alternarContrato(marcado: boolean) {
+    setAgregarContrato(marcado)
+    if (!marcado) return
+    const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() => seccionContratoRef.current?.scrollIntoView({ block: 'start', behavior: suave ? 'smooth' : 'auto' }))
+  }
+
+  // Envía el contrato de una propiedad ya registrada. Devuelve el mensaje de error o null.
+  async function enviarContrato(propiedadId: string, datos: DatosContrato) {
     try {
-      await api.post('/propiedades', { ...datos, tipo_renta: datos.tipo_renta || undefined })
-      setModalAltaAbierto(false)
-      confirmar(`Propiedad «${datos.nombre}» registrada.`)
-      await consulta.recargar()
+      await api.post('/contratos', formDataContrato(datos, propiedadId, archivoContrato!), {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      return null
     } catch (error) {
-      // El formulario conserva lo escrito para corregir y reintentar.
-      setErrorFormulario(mensajeError(error, 'No se pudo guardar la propiedad.'))
+      const mensaje = mensajeError(error, 'No se pudo guardar el contrato.')
+      if (/pdf/i.test(mensaje)) setErrorArchivoContrato(mensaje)
+      return mensaje
     }
+  }
+
+  async function terminarAlta(texto: string) {
+    setModalAltaAbierto(false)
+    confirmar(texto)
+    await consulta.recargar()
+  }
+
+  async function enviarAlta(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    setErrorFormulario(null)
+    const faltaPdf = agregarContrato && !archivoContrato
+    if (faltaPdf) setErrorArchivoContrato('Adjunta el contrato firmado en PDF.')
+
+    // Reintento: la propiedad ya se guardó, solo falta su contrato.
+    if (propiedadCreada) {
+      if (faltaPdf) return
+      await handleSubmitContrato(async (datosContrato) => {
+        const fallo = await enviarContrato(propiedadCreada.id, datosContrato)
+        if (fallo) setErrorFormulario(`El contrato no se pudo guardar: ${fallo}`)
+        else await terminarAlta(`Contrato de «${propiedadCreada.nombre}» registrado.`)
+      })()
+      return
+    }
+
+    // Se validan los dos bloques a la vez para mostrar todos los errores juntos.
+    const contratoValido = agregarContrato ? await validarContrato() : true
+    await handleSubmit(async (datos) => {
+      if (agregarContrato && (!contratoValido || faltaPdf)) return
+
+      let creada: { id: string; nombre: string }
+      try {
+        const { data } = await api.post<{ id: string }>('/propiedades', { ...datos, tipo_renta: datos.tipo_renta || undefined })
+        creada = { id: data.id, nombre: datos.nombre }
+      } catch (error) {
+        // El formulario conserva lo escrito para corregir y reintentar.
+        setErrorFormulario(mensajeError(error, 'No se pudo guardar la propiedad.'))
+        return
+      }
+
+      if (!agregarContrato) {
+        await terminarAlta(`Propiedad «${datos.nombre}» registrada.`)
+        return
+      }
+
+      await handleSubmitContrato(async (datosContrato) => {
+        const fallo = await enviarContrato(creada.id, datosContrato)
+        if (fallo) {
+          setPropiedadCreada(creada)
+          setErrorFormulario(`La propiedad «${creada.nombre}» quedó registrada, pero el contrato no: ${fallo} Corrígelo y pulsa «Guardar contrato».`)
+        } else {
+          await terminarAlta(`Propiedad «${creada.nombre}» y su contrato registrados.`)
+        }
+      })()
+    })(evento)
   }
 
   // ---------- Edición ----------
@@ -252,7 +349,7 @@ export function Propiedades() {
     setErrorModalidad(null)
     try {
       await api.patch(`/propiedades/${propiedadModalidad.id}/modalidad`, datos)
-      confirmar(`Modalidad de «${propiedadModalidad.nombre}» actualizada a ${etiquetaCodigo(datos.tipo_renta).toLowerCase()}.`)
+      confirmar(`Modalidad de «${propiedadModalidad.nombre}» actualizada a ${etiquetaCatalogo(catalogos?.tipoRenta, datos.tipo_renta).toLowerCase()}.`)
       setPropiedadModalidad(null)
       await consulta.recargar()
     } catch (error) {
@@ -373,10 +470,10 @@ export function Propiedades() {
             >
               {busqueda ? `No encontramos «${busqueda}»` : 'No hay resultados'}
               {filtroEstado ? ` con estado ${ETIQUETA_ESTADO[filtroEstado as Propiedad['estado']]?.texto.toLowerCase()}` : ''}
-              {filtroTipoRenta ? ` y renta ${etiquetaCodigo(filtroTipoRenta).toLowerCase()}` : ''}.
+              {filtroTipoRenta ? ` y renta ${etiquetaCatalogo(catalogos?.tipoRenta, filtroTipoRenta).toLowerCase()}` : ''}.
             </EstadoVacio>
           ) : (
-            <div className={`tabla-contenedor${consulta.actualizando ? ' tabla-contenedor--actualizando' : ''}`}>
+            <AreaTabla etiqueta="Listado de propiedades" actualizando={consulta.actualizando}>
               <table className="tabla tabla--responsiva">
                 <caption className="sr-only">Listado de propiedades</caption>
                 <thead>
@@ -406,9 +503,9 @@ export function Propiedades() {
                         <span className="celda-detalle-movil">{propiedad.ubicacion}</span>
                       </td>
                       <td className="col-secundaria">{propiedad.ubicacion}</td>
-                      <td className="col-secundaria">{etiquetaCodigo(propiedad.clasificacion)}</td>
+                      <td className="col-secundaria">{etiquetaCatalogo(catalogos?.clasificacion, propiedad.clasificacion)}</td>
                       <td className="col-secundaria cifra">{Number(propiedad.metros_cuadrados).toLocaleString('es-EC')}</td>
-                      <td>{etiquetaCodigo(propiedad.tipo_renta)}</td>
+                      <td>{etiquetaCatalogo(catalogos?.tipoRenta, propiedad.tipo_renta)}</td>
                       <td>
                         <span className={`etiqueta ${ETIQUETA_ESTADO[propiedad.estado].clase}`}>
                           {ETIQUETA_ESTADO[propiedad.estado].texto}
@@ -460,72 +557,132 @@ export function Propiedades() {
                   </button>
                 </nav>
               )}
-            </div>
+            </AreaTabla>
           )}
         </>
       )}
 
       {modalAltaAbierto && (
-        <Dialogo titulo="Nueva propiedad" onCerrar={() => setModalAltaAbierto(false)} bloqueado={isSubmitting}>
-          <form onSubmit={handleSubmit(guardarPropiedad)} noValidate>
-            <div className="campo">
-              <label htmlFor="nombre">Nombre *</label>
-              <input {...propsCampo('nombre', errors.nombre)} {...register('nombre')} />
-              <ErrorCampo id="nombre" error={errors.nombre} />
-            </div>
-            <div className="campo">
-              <label htmlFor="ubicacion">Ubicación *</label>
-              <input {...propsCampo('ubicacion', errors.ubicacion)} {...register('ubicacion')} />
-              <ErrorCampo id="ubicacion" error={errors.ubicacion} />
-            </div>
-            <div className="campo">
-              <label htmlFor="clasificacion">Clasificación *</label>
-              <select {...propsCampo('clasificacion', errors.clasificacion)} {...register('clasificacion')}>
-                <option value="">Selecciona…</option>
-                {catalogos?.clasificacion.map((opcion) => (
-                  <option key={opcion.codigo} value={opcion.codigo}>
-                    {opcion.etiqueta}
-                  </option>
-                ))}
-              </select>
-              <ErrorCampo id="clasificacion" error={errors.clasificacion} />
-            </div>
-            <div className="campo">
-              <label htmlFor="metros_cuadrados">Metros cuadrados *</label>
-              <input
-                type="number"
-                step="0.01"
-                inputMode="decimal"
-                {...propsCampo('metros_cuadrados', errors.metros_cuadrados)}
-                {...register('metros_cuadrados')}
-              />
-              <ErrorCampo id="metros_cuadrados" error={errors.metros_cuadrados} />
-            </div>
-            <div className="campo">
-              <label htmlFor="infraestructura">Infraestructura</label>
-              <input id="infraestructura" {...register('infraestructura')} />
-            </div>
-            <div className="campo">
-              <label htmlFor="estado">Estado *</label>
-              <select id="estado" {...register('estado')}>
-                <option value="libre">Libre</option>
-                <option value="rentada">Rentada</option>
-                <option value="mantenimiento">Mantenimiento</option>
-              </select>
-            </div>
-            {estadoSeleccionado === 'rentada' && (
+        <Dialogo
+          titulo="Nueva propiedad"
+          onCerrar={cerrarAlta}
+          bloqueado={guardandoAlta}
+          ancho={agregarContrato ? 'amplio' : 'normal'}
+        >
+          <form onSubmit={enviarAlta} noValidate>
+            {/* Tras guardar la propiedad (y fallar el contrato) sus datos quedan fijos. */}
+            <fieldset className="fieldset-plano" disabled={!!propiedadCreada}>
+              {propiedadCreada && (
+                <p className="alerta alerta--exito" role="status">
+                  Propiedad «{propiedadCreada.nombre}» registrada. Falta guardar su contrato.
+                </p>
+              )}
               <div className="campo">
-                <label htmlFor="tipo_renta">Tipo de renta *</label>
-                <select {...propsCampo('tipo_renta', errors.tipo_renta)} {...register('tipo_renta')}>
-                  <option value="">Selecciona…</option>
-                  {catalogos?.tipoRenta.map((opcion) => (
-                    <option key={opcion.codigo} value={opcion.codigo}>
-                      {opcion.etiqueta}
-                    </option>
-                  ))}
-                </select>
-                <ErrorCampo id="tipo_renta" error={errors.tipo_renta} />
+                <label htmlFor="nombre">Nombre *</label>
+                <input {...propsCampo('nombre', errors.nombre)} {...register('nombre')} />
+                <ErrorCampo id="nombre" error={errors.nombre} />
               </div>
+              <div className="campo">
+                <label htmlFor="ubicacion">Ubicación *</label>
+                <input {...propsCampo('ubicacion', errors.ubicacion)} {...register('ubicacion')} />
+                <ErrorCampo id="ubicacion" error={errors.ubicacion} />
+              </div>
+              <div className="rejilla-formulario">
+                <div className="campo">
+                  <label htmlFor="clasificacion">Clasificación *</label>
+                  <select {...propsCampo('clasificacion', errors.clasificacion)} {...register('clasificacion')}>
+                    <option value="">Selecciona…</option>
+                    {catalogos?.clasificacion.map((opcion) => (
+                      <option key={opcion.codigo} value={opcion.codigo}>
+                        {opcion.etiqueta}
+                      </option>
+                    ))}
+                  </select>
+                  <ErrorCampo id="clasificacion" error={errors.clasificacion} />
+                </div>
+                <div className="campo">
+                  <label htmlFor="metros_cuadrados">Metros cuadrados *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    inputMode="decimal"
+                    {...propsCampo('metros_cuadrados', errors.metros_cuadrados)}
+                    {...register('metros_cuadrados')}
+                  />
+                  <ErrorCampo id="metros_cuadrados" error={errors.metros_cuadrados} />
+                </div>
+              </div>
+              <div className="campo">
+                <label htmlFor="infraestructura">Infraestructura</label>
+                <input id="infraestructura" {...register('infraestructura')} />
+              </div>
+              <div className="rejilla-formulario">
+                <div className="campo">
+                  <label htmlFor="estado">Estado *</label>
+                  <select id="estado" {...register('estado')}>
+                    <option value="libre">Libre</option>
+                    <option value="rentada">Rentada</option>
+                    <option value="mantenimiento">Mantenimiento</option>
+                  </select>
+                </div>
+                {estadoSeleccionado === 'rentada' && (
+                  <div className="campo">
+                    <label htmlFor="tipo_renta">Tipo de renta *</label>
+                    <select {...propsCampo('tipo_renta', errors.tipo_renta)} {...register('tipo_renta')}>
+                      <option value="">Selecciona…</option>
+                      {catalogos?.tipoRenta.map((opcion) => (
+                        <option key={opcion.codigo} value={opcion.codigo}>
+                          {opcion.etiqueta}
+                        </option>
+                      ))}
+                    </select>
+                    <ErrorCampo id="tipo_renta" error={errors.tipo_renta} />
+                  </div>
+                )}
+              </div>
+            </fieldset>
+
+            {/* Opción al final del formulario: despliega debajo los campos del contrato. */}
+            {puedeRegistrarContratos && (
+              <label className={`opcion-contrato${agregarContrato ? ' opcion-contrato--activa' : ''}`} htmlFor="agregar-contrato">
+                <input
+                  id="agregar-contrato"
+                  type="checkbox"
+                  className="casilla"
+                  checked={agregarContrato}
+                  disabled={!!propiedadCreada || guardandoAlta}
+                  aria-controls="seccion-contrato"
+                  onChange={(e) => alternarContrato(e.target.checked)}
+                />
+                <span className="opcion-contrato__texto">
+                  <strong>Agregar nuevo contrato</strong>
+                  <span>Registra ahora el contrato de esta propiedad, sin pasar luego por Contratos.</span>
+                </span>
+              </label>
+            )}
+
+            {agregarContrato && (
+              <fieldset className="seccion-contrato" id="seccion-contrato" ref={seccionContratoRef}>
+                <legend>Nuevo contrato</legend>
+                {estadoSeleccionado !== 'rentada' && tipoContrato !== 'administracion' && !propiedadCreada && (
+                  <p className="campo-ayuda seccion-contrato__nota">
+                    Si la propiedad ya está arrendada, cambia su estado a «Rentada» arriba.
+                  </p>
+                )}
+                <CamposContrato
+                  register={registrarContrato}
+                  errors={errorsContrato}
+                  tipo={tipoContrato}
+                  catalogos={catalogos}
+                  prefijo="ctr-"
+                  archivo={archivoContrato}
+                  errorArchivo={errorArchivoContrato}
+                  onArchivo={(nuevo, problema) => {
+                    setArchivoContrato(nuevo)
+                    setErrorArchivoContrato(problema)
+                  }}
+                />
+              </fieldset>
             )}
 
             {errorFormulario && (
@@ -535,11 +692,17 @@ export function Propiedades() {
             )}
 
             <div className="modal__acciones">
-              <button type="button" className="boton-secundario" onClick={() => setModalAltaAbierto(false)} disabled={isSubmitting}>
-                Cancelar
+              <button type="button" className="boton-secundario" onClick={cerrarAlta} disabled={guardandoAlta}>
+                {propiedadCreada ? 'Cerrar sin contrato' : 'Cancelar'}
               </button>
-              <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
-                {isSubmitting ? 'Guardando…' : 'Guardar'}
+              <button type="submit" disabled={guardandoAlta} aria-busy={guardandoAlta}>
+                {guardandoAlta
+                  ? 'Guardando…'
+                  : propiedadCreada
+                    ? 'Guardar contrato'
+                    : agregarContrato
+                      ? 'Guardar propiedad y contrato'
+                      : 'Guardar propiedad'}
               </button>
             </div>
           </form>
@@ -594,7 +757,7 @@ export function Propiedades() {
               </select>
               {propiedadEditar.tipo_renta && (
                 <p className="campo-ayuda" id="editar_estado-ayuda">
-                  Modalidad actual: {etiquetaCodigo(propiedadEditar.tipo_renta)}. Para cambiarla usa «Cambiar modalidad».
+                  Modalidad actual: {etiquetaCatalogo(catalogos?.tipoRenta, propiedadEditar.tipo_renta)}. Para cambiarla usa «Cambiar modalidad».
                 </p>
               )}
             </div>
@@ -667,7 +830,7 @@ export function Propiedades() {
               <ul className="lista-historial">
                 {historial.map((periodo) => (
                   <li key={periodo.id}>
-                    <strong>{etiquetaCodigo(periodo.tipo_renta)}</strong>: {fecha(periodo.desde)} — {periodo.hasta ? fecha(periodo.hasta) : 'vigente'}
+                    <strong>{etiquetaCatalogo(catalogos?.tipoRenta, periodo.tipo_renta)}</strong>: {fecha(periodo.desde)} — {periodo.hasta ? fecha(periodo.hasta) : 'vigente'}
                   </li>
                 ))}
               </ul>

@@ -1,10 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { api } from '../api/cliente'
-import type { Permisos, Rol } from '../context/AuthContext'
-import { usePaginacion } from '../hooks/usePaginacion'
+import { AvisoConfirmacion } from '../components/Confirmacion'
+import { Dialogo } from '../components/Dialogo'
+import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
+import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio } from '../components/Estados'
+import { Icono } from '../components/Icono'
+import { useAuth, type Permisos, type Rol } from '../context/AuthContext'
+import { useConfirmacion } from '../hooks/useConfirmacion'
+import { useConsulta } from '../hooks/useConsulta'
+import { mensajeError } from '../lib/formato'
 
 interface Usuario {
   id: string
@@ -12,61 +19,68 @@ interface Usuario {
   email: string
   rol: Rol
   activo: boolean
-  creado_en: string
 }
 
 type FilaPermisoRol = Permisos & { rol: Rol }
 
-const CLAVES_PERMISO: (keyof Permisos)[] = [
-  'propiedades', 'contratos', 'inventario', 'movimientos',
-  'informes', 'reportes', 'cierre', 'usuarios', 'catalogos',
+const PERMISOS: { clave: keyof Permisos; etiqueta: string }[] = [
+  { clave: 'propiedades', etiqueta: 'Propiedades' },
+  { clave: 'contratos', etiqueta: 'Contratos' },
+  { clave: 'inventario', etiqueta: 'Inventario' },
+  { clave: 'movimientos', etiqueta: 'Ingresos y egresos' },
+  { clave: 'informes', etiqueta: 'Informes' },
+  { clave: 'reportes', etiqueta: 'Reportes' },
+  { clave: 'cierre', etiqueta: 'Cierre de mes' },
+  { clave: 'usuarios', etiqueta: 'Usuarios' },
+  { clave: 'catalogos', etiqueta: 'Catálogos' },
 ]
 
-const ROLES: Rol[] = ['administrador', 'propietario', 'asistente']
+const ROLES: { rol: Rol; etiqueta: string }[] = [
+  { rol: 'administrador', etiqueta: 'Administrador' },
+  { rol: 'propietario', etiqueta: 'Propietario' },
+  { rol: 'asistente', etiqueta: 'Asistente' },
+]
+const etiquetaRol = (rol: Rol) => ROLES.find((r) => r.rol === rol)?.etiqueta ?? rol
 
 const esquemaUsuario = z.object({
-  nombre: z.string().min(1, 'El nombre es obligatorio'),
-  email: z.string().email('Correo inválido'),
+  nombre: z.string().trim().min(1, 'El nombre es obligatorio'),
+  email: z.string().trim().email('Revisa el correo electrónico'),
   rol: z.enum(['propietario', 'administrador', 'asistente']),
   activo: z.boolean(),
-  clave: z.string().min(8, 'Mínimo 8 caracteres').optional().or(z.literal('')),
+  clave: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').optional().or(z.literal('')),
 })
-
 type FormularioUsuario = z.infer<typeof esquemaUsuario>
 
 export function UsuariosRoles() {
-  const [usuarios, setUsuarios] = useState<Usuario[]>([])
-  const [permisosRol, setPermisosRol] = useState<FilaPermisoRol[]>([])
-  const [cargando, setCargando] = useState(true)
+  const { sesion } = useAuth()
+  const consulta = useConsulta(async () => {
+    const [resUsuarios, resRoles] = await Promise.all([api.get<Usuario[]>('/usuarios'), api.get<FilaPermisoRol[]>('/roles')])
+    return { usuarios: resUsuarios.data, roles: resRoles.data }
+  }, [])
+  const usuarios = consulta.datos?.usuarios ?? []
+  const [permisosLocales, setPermisosLocales] = useState<FilaPermisoRol[] | null>(null)
+  const permisosRol = permisosLocales ?? consulta.datos?.roles ?? []
+
+  const { mensaje: confirmacion, confirmar } = useConfirmacion()
   const [modalAbierto, setModalAbierto] = useState(false)
   const [usuarioEdicion, setUsuarioEdicion] = useState<Usuario | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
-
-  const { itemsPagina, pagina, totalPaginas, siguiente, anterior } = usePaginacion(usuarios, 8)
-
-  async function cargarDatos() {
-    setCargando(true)
-    const [resUsuarios, resRoles] = await Promise.all([api.get<Usuario[]>('/usuarios'), api.get<FilaPermisoRol[]>('/roles')])
-    setUsuarios(resUsuarios.data)
-    setPermisosRol(resRoles.data)
-    setCargando(false)
-  }
-
-  useEffect(() => {
-    cargarDatos()
-  }, [])
+  const [errorPermiso, setErrorPermiso] = useState<string | null>(null)
+  const [guardandoPermiso, setGuardandoPermiso] = useState<string | null>(null)
 
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    watch,
+    formState: { errors, isSubmitting },
   } = useForm<FormularioUsuario>({ resolver: zodResolver(esquemaUsuario) })
+  const activoMarcado = watch('activo')
 
   function abrirCrear() {
     setUsuarioEdicion(null)
     setErrorFormulario(null)
-    reset({ nombre: '', email: '', rol: 'propietario', activo: true, clave: '' })
+    reset({ nombre: '', email: '', rol: 'asistente', activo: true, clave: '' })
     setModalAbierto(true)
   }
 
@@ -79,177 +93,237 @@ export function UsuariosRoles() {
 
   async function guardar(datos: FormularioUsuario) {
     setErrorFormulario(null)
+    if (!usuarioEdicion && !datos.clave) {
+      setErrorFormulario('Asigna una contraseña inicial de al menos 8 caracteres.')
+      return
+    }
     try {
       if (usuarioEdicion) {
         const cambios: Record<string, unknown> = { nombre: datos.nombre, rol: datos.rol, activo: datos.activo }
         if (datos.clave) cambios.clave = datos.clave
         await api.put(`/usuarios/${usuarioEdicion.id}`, cambios)
+        confirmar(`Cambios de ${datos.nombre} guardados.`)
       } else {
-        await api.post('/usuarios', {
-          nombre: datos.nombre,
-          email: datos.email,
-          clave: datos.clave,
-          rol: datos.rol,
-        })
+        await api.post('/usuarios', { nombre: datos.nombre, email: datos.email, clave: datos.clave, rol: datos.rol })
+        confirmar(`Usuario ${datos.nombre} creado como ${etiquetaRol(datos.rol).toLowerCase()}.`)
       }
       setModalAbierto(false)
-      await cargarDatos()
+      await consulta.recargar()
     } catch (error) {
-      const mensaje =
-        (error as { response?: { data?: { mensaje?: string } } }).response?.data?.mensaje ?? 'No se pudo guardar'
-      setErrorFormulario(mensaje)
+      setErrorFormulario(mensajeError(error, 'No se pudo guardar el usuario.'))
     }
   }
 
   async function cambiarPermiso(rol: Rol, clave: keyof Permisos, valor: boolean) {
-    setPermisosRol((actual) => actual.map((fila) => (fila.rol === rol ? { ...fila, [clave]: valor } : fila)))
+    const id = `${rol}-${clave}`
+    const anterior = permisosRol
+    setErrorPermiso(null)
+    setGuardandoPermiso(id)
+    setPermisosLocales(permisosRol.map((fila) => (fila.rol === rol ? { ...fila, [clave]: valor } : fila)))
+    const modulo = PERMISOS.find((p) => p.clave === clave)?.etiqueta
     try {
       await api.put(`/roles/${rol}`, { [clave]: valor })
-    } catch {
-      await cargarDatos()
+      confirmar(`${etiquetaRol(rol)}: ${valor ? 'ahora puede usar' : 'ya no puede usar'} ${modulo}.`)
+    } catch (error) {
+      setPermisosLocales(anterior)
+      setErrorPermiso(mensajeError(error, `No se pudo cambiar el permiso de ${modulo} para ${etiquetaRol(rol)}.`))
+    } finally {
+      setGuardandoPermiso(null)
     }
   }
 
-  if (cargando) return <p>Cargando…</p>
-
   return (
-    <div>
+    <div className="pagina">
       <div className="encabezado-pagina">
         <h1>Usuarios y roles</h1>
         <button type="button" onClick={abrirCrear}>
-          Nuevo usuario
+          <Icono nombre="mas" /> Nuevo usuario
         </button>
       </div>
 
-      <div className="tabla-contenedor">
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Nombre</th>
-              <th>Correo</th>
-              <th>Rol</th>
-              <th>Estado</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {itemsPagina.map((usuario) => (
-              <tr key={usuario.id}>
-                <td>{usuario.nombre}</td>
-                <td>{usuario.email}</td>
-                <td style={{ textTransform: 'capitalize' }}>{usuario.rol}</td>
-                <td>
-                  <span className={`etiqueta ${usuario.activo ? 'etiqueta--activo' : 'etiqueta--inactivo'}`}>
-                    {usuario.activo ? 'Activo' : 'Inactivo'}
-                  </span>
-                </td>
-                <td>
-                  <button type="button" className="boton-secundario" onClick={() => abrirEditar(usuario)}>
-                    Editar
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="paginador">
-          <button type="button" className="boton-secundario" onClick={anterior} disabled={pagina === 1}>
-            Anterior
-          </button>
-          <span>
-            Página {pagina} de {totalPaginas}
-          </span>
-          <button type="button" className="boton-secundario" onClick={siguiente} disabled={pagina === totalPaginas}>
-            Siguiente
-          </button>
-        </div>
-      </div>
+      <AvisoConfirmacion mensaje={confirmacion} />
 
-      <h2 style={{ marginTop: 32 }}>Matriz de permisos por rol</h2>
-      <div className="tabla-contenedor">
-        <table className="tabla matriz-permisos">
-          <thead>
-            <tr>
-              <th>Rol</th>
-              {CLAVES_PERMISO.map((clave) => (
-                <th key={clave}>{clave}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {ROLES.map((rol) => {
-              const fila = permisosRol.find((p) => p.rol === rol)
-              if (!fila) return null
-              return (
-                <tr key={rol}>
-                  <td>{rol}</td>
-                  {CLAVES_PERMISO.map((clave) => (
-                    <td key={clave}>
-                      <input
-                        type="checkbox"
-                        checked={fila[clave]}
-                        onChange={(evento) => cambiarPermiso(rol, clave, evento.target.checked)}
-                      />
-                    </td>
+      {consulta.cargandoInicial ? (
+        <EsqueletoTabla columnas={4} />
+      ) : consulta.error && !consulta.datos ? (
+        <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />
+      ) : (
+        <>
+          <section className="seccion" aria-labelledby="usuarios-titulo">
+            <h2 id="usuarios-titulo" className="seccion__titulo">
+              Usuarios ({usuarios.length})
+            </h2>
+            {usuarios.length === 0 ? (
+              <EstadoVacio titulo="Sin usuarios">Crea el primer usuario para darle acceso.</EstadoVacio>
+            ) : (
+              <AreaTabla etiqueta="Usuarios" actualizando={consulta.actualizando}>
+                <table className="tabla tabla--responsiva">
+                  <thead>
+                    <tr>
+                      <th scope="col">Nombre</th>
+                      <th scope="col" className="col-secundaria">
+                        Correo electrónico
+                      </th>
+                      <th scope="col">Rol</th>
+                      <th scope="col">Estado</th>
+                      <th scope="col">
+                        <span className="sr-only">Acciones</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {usuarios.map((usuario) => (
+                      <tr key={usuario.id}>
+                        <td>
+                          <strong className="celda-principal">{usuario.nombre}</strong>
+                          <span className="celda-detalle-movil">{usuario.email}</span>
+                        </td>
+                        <td className="col-secundaria">{usuario.email}</td>
+                        <td>{etiquetaRol(usuario.rol)}</td>
+                        <td>
+                          <span className={`etiqueta ${usuario.activo ? 'etiqueta--activo' : 'etiqueta--neutral'}`}>
+                            {usuario.activo ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </td>
+                        <td className="celda-acciones">
+                          <button type="button" className="boton-secundario boton-pequeno" onClick={() => abrirEditar(usuario)}>
+                            Editar<span className="sr-only"> {usuario.nombre}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </AreaTabla>
+            )}
+          </section>
+
+          <section className="seccion" aria-labelledby="matriz-titulo">
+            <h2 id="matriz-titulo" className="seccion__titulo">
+              Permisos por rol
+            </h2>
+            <p className="seccion__ayuda">Cada cambio se guarda al marcarlo y el servidor lo aplica de inmediato; el menú de esos usuarios se actualiza al recargar la página.</p>
+            {errorPermiso && (
+              <p className="alerta alerta--error" role="alert">
+                {errorPermiso}
+              </p>
+            )}
+            <AreaTabla etiqueta="Matriz de permisos por rol">
+              <table className="tabla matriz-permisos">
+                <thead>
+                  <tr>
+                    <th scope="col">Módulo</th>
+                    {ROLES.map(({ rol, etiqueta }) => (
+                      <th scope="col" key={rol}>
+                        {etiqueta}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {PERMISOS.map(({ clave, etiqueta }) => (
+                    <tr key={clave}>
+                      <th scope="row">{etiqueta}</th>
+                      {ROLES.map(({ rol, etiqueta: etiquetaR }) => {
+                        const fila = permisosRol.find((p) => p.rol === rol)
+                        // Nadie puede quitarse a sí mismo el acceso a esta pantalla.
+                        const propio = clave === 'usuarios' && sesion?.rol === rol
+                        return (
+                          <td key={rol}>
+                            <input
+                              type="checkbox"
+                              className="casilla"
+                              checked={!!fila?.[clave]}
+                              disabled={!fila || propio || guardandoPermiso === `${rol}-${clave}`}
+                              aria-label={`${etiquetaR}: ${etiqueta}`}
+                              title={propio ? 'No puedes quitar este permiso a tu propio rol' : undefined}
+                              onChange={(evento) => cambiarPermiso(rol, clave, evento.target.checked)}
+                            />
+                          </td>
+                        )
+                      })}
+                    </tr>
                   ))}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+                </tbody>
+              </table>
+            </AreaTabla>
+          </section>
+        </>
+      )}
 
       {modalAbierto && (
-        <div className="modal-fondo" onClick={() => setModalAbierto(false)}>
-          <div className="modal" onClick={(evento) => evento.stopPropagation()}>
-            <h2>{usuarioEdicion ? 'Editar usuario' : 'Nuevo usuario'}</h2>
-            <form onSubmit={handleSubmit(guardar)} noValidate>
-              <div className="campo">
-                <label htmlFor="nombre">Nombre</label>
-                <input id="nombre" {...register('nombre')} />
-                {errors.nombre && <p className="campo-error">{errors.nombre.message}</p>}
-              </div>
-
-              <div className="campo">
-                <label htmlFor="email">Correo</label>
-                <input id="email" type="email" disabled={!!usuarioEdicion} {...register('email')} />
-                {errors.email && <p className="campo-error">{errors.email.message}</p>}
-              </div>
-
-              <div className="campo">
-                <label htmlFor="rol">Rol</label>
-                <select id="rol" {...register('rol')}>
-                  <option value="propietario">Propietario</option>
-                  <option value="administrador">Administrador</option>
-                  <option value="asistente">Asistente</option>
-                </select>
-              </div>
-
+        <Dialogo
+          titulo={usuarioEdicion ? `Editar usuario — ${usuarioEdicion.nombre}` : 'Nuevo usuario'}
+          onCerrar={() => setModalAbierto(false)}
+          bloqueado={isSubmitting}
+        >
+          <form onSubmit={handleSubmit(guardar)} noValidate>
+            <div className="campo">
+              <label htmlFor="usr-nombre">Nombre *</label>
+              <input autoComplete="off" {...propsCampo('usr-nombre', errors.nombre)} {...register('nombre')} />
+              <ErrorCampo id="usr-nombre" error={errors.nombre} />
+            </div>
+            <div className="campo">
+              <label htmlFor="usr-email">Correo electrónico *</label>
+              <input
+                type="email"
+                autoComplete="off"
+                disabled={!!usuarioEdicion}
+                aria-describedby={usuarioEdicion ? 'usr-email-ayuda' : undefined}
+                {...propsCampo('usr-email', errors.email)}
+                {...register('email')}
+              />
               {usuarioEdicion && (
-                <div className="campo">
-                  <label htmlFor="activo">
-                    <input id="activo" type="checkbox" {...register('activo')} /> Activo
-                  </label>
-                </div>
+                <p className="campo-ayuda" id="usr-email-ayuda">
+                  El correo no se puede cambiar.
+                </p>
               )}
-
-              <div className="campo">
-                <label htmlFor="clave">{usuarioEdicion ? 'Nueva clave (opcional)' : 'Clave'}</label>
-                <input id="clave" type="password" {...register('clave')} />
-                {errors.clave && <p className="campo-error">{errors.clave.message}</p>}
+              <ErrorCampo id="usr-email" error={errors.email} />
+            </div>
+            <div className="campo">
+              <label htmlFor="usr-rol">Rol *</label>
+              <select id="usr-rol" {...register('rol')}>
+                {ROLES.map(({ rol, etiqueta }) => (
+                  <option key={rol} value={rol}>
+                    {etiqueta}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {usuarioEdicion && (
+              <div className="campo campo--casilla">
+                <label htmlFor="usr-activo">
+                  <input id="usr-activo" type="checkbox" className="casilla" {...register('activo')} /> Usuario activo
+                </label>
+                {usuarioEdicion.activo && !activoMarcado && (
+                  <p className="aviso-banner" role="note">
+                    Al guardar, {usuarioEdicion.nombre} no podrá iniciar sesión hasta que lo reactives.
+                  </p>
+                )}
               </div>
+            )}
+            <div className="campo">
+              <label htmlFor="usr-clave">{usuarioEdicion ? 'Nueva contraseña (opcional)' : 'Contraseña inicial *'}</label>
+              <input type="password" autoComplete="new-password" {...propsCampo('usr-clave', errors.clave)} {...register('clave')} />
+              <ErrorCampo id="usr-clave" error={errors.clave} />
+            </div>
 
-              {errorFormulario && <p className="campo-error">{errorFormulario}</p>}
+            {errorFormulario && (
+              <p className="alerta alerta--error" role="alert">
+                {errorFormulario}
+              </p>
+            )}
 
-              <div className="modal__acciones">
-                <button type="button" className="boton-secundario" onClick={() => setModalAbierto(false)}>
-                  Cancelar
-                </button>
-                <button type="submit">Guardar</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal__acciones">
+              <button type="button" className="boton-secundario" onClick={() => setModalAbierto(false)} disabled={isSubmitting}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+                {isSubmitting ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
+          </form>
+        </Dialogo>
       )}
     </div>
   )

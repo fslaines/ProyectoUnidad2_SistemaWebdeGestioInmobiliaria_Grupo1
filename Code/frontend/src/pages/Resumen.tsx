@@ -1,20 +1,15 @@
 import { Link } from 'react-router-dom'
+import { AvisosVencimiento, type AlertaContrato } from '../components/AvisosVencimiento'
 import { api } from '../api/cliente'
 import { EstadoError } from '../components/Estados'
 import { Icono } from '../components/Icono'
 import { useAuth } from '../context/AuthContext'
 import { useConsulta } from '../hooks/useConsulta'
-import { diasHasta, fecha, mes as nombreMes, mesActual, moneda, textoDiasRestantes } from '../lib/formato'
+import { diasHasta, mes as nombreMes, mesActual, moneda } from '../lib/formato'
 
 interface PropiedadResumen {
   id: string
   estado: 'rentada' | 'libre' | 'mantenimiento'
-}
-
-interface AlertaContrato {
-  id: string
-  propiedad_nombre: string
-  fecha_vencimiento: string
 }
 
 interface Consolidado {
@@ -50,9 +45,36 @@ export function Resumen() {
       <div className="encabezado-pagina">
         <div>
           <h1>Resumen</h1>
-          <p className="encabezado-pagina__sub">Hola, {sesion!.nombre}. Esto es lo que requiere tu atención en {nombreMes(mes)}.</p>
+          <p className="encabezado-pagina__sub">Hola, {sesion!.nombre}. Primero lo urgente; después, cómo va {nombreMes(mes)}.</p>
         </div>
       </div>
+
+      {permisos.contratos && (
+        <section className="panel panel--atencion" aria-labelledby="resumen-atencion">
+          <div className="panel__encabezado">
+            <h2 id="resumen-atencion">Requiere tu atención</h2>
+            <Link to="/contratos?filtro=por-vencer">Ver contratos por vencer</Link>
+          </div>
+          {alertas.error ? (
+            <EstadoError mensaje={alertas.error} onReintentar={alertas.recargar} />
+          ) : alertas.cargandoInicial ? (
+            <p className="texto-suave" role="status">
+              Cargando vencimientos…
+            </p>
+          ) : alertas.datos && alertas.datos.length > 0 ? (
+            <AvisosVencimiento
+              alertas={alertas.datos}
+              accion={(alerta) => (
+                <Link to={`/contratos?filtro=por-vencer&contrato=${alerta.id}`} className="lista-avisos__accion">
+                  Abrir contrato<span className="sr-only"> de {alerta.propiedad_nombre}</span>
+                </Link>
+              )}
+            />
+          ) : (
+            <p className="texto-suave">Todo en orden: ningún contrato está dentro de su plazo de aviso.</p>
+          )}
+        </section>
+      )}
 
       <div className="kpis kpis--resumen">
         {permisos.contratos && (
@@ -99,43 +121,6 @@ export function Resumen() {
 
       {propiedades.error && <EstadoError mensaje={propiedades.error} onReintentar={propiedades.recargar} />}
 
-      {permisos.contratos && (
-        <section className="panel" aria-labelledby="resumen-vencimientos">
-          <div className="panel__encabezado">
-            <h2 id="resumen-vencimientos">Vencimientos próximos</h2>
-            <Link to="/contratos?filtro=por-vencer">Ver todos</Link>
-          </div>
-          {alertas.error ? (
-            <EstadoError mensaje={alertas.error} onReintentar={alertas.recargar} />
-          ) : alertas.cargandoInicial ? (
-            <p className="texto-suave" role="status">
-              Cargando vencimientos…
-            </p>
-          ) : alertas.datos && alertas.datos.length > 0 ? (
-            <ul className="lista-avisos">
-              {alertas.datos.slice(0, 5).map((alerta) => {
-                const dias = diasHasta(alerta.fecha_vencimiento)
-                return (
-                  <li key={alerta.id} className="lista-avisos__item">
-                    <div>
-                      <strong>{alerta.propiedad_nombre}</strong>
-                      <span className="texto-suave"> · vence el {fecha(alerta.fecha_vencimiento)}</span>
-                    </div>
-                    <span className={`etiqueta ${dias < 0 ? 'etiqueta--inactivo' : 'etiqueta--advertencia'}`}>
-                      {textoDiasRestantes(dias)}
-                    </span>
-                    <Link to={`/contratos?filtro=por-vencer&contrato=${alerta.id}`} className="lista-avisos__accion">
-                      Abrir contrato<span className="sr-only"> de {alerta.propiedad_nombre}</span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <p className="texto-suave">Ningún contrato está dentro de su plazo de aviso.</p>
-          )}
-        </section>
-      )}
     </div>
   )
 }

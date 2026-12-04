@@ -26,7 +26,7 @@ mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 // Hundimiento suave alrededor del puntero (gaussiana): solo desplaza, nunca rompe la forma.
 float empuje(vec2 p) {
   vec2 d = p - uPuntero;
-  return exp(-dot(d, d) / 0.05) * uInfluencia;
+  return exp(-dot(d, d) / 0.06) * uInfluencia;
 }
 
 // Distancia firmada (positiva dentro) de una cinta ondulada.
@@ -34,7 +34,7 @@ float cinta(vec2 p, float t, float fase, float grosor) {
   float e = empuje(p);
   float centro = mix(0.20, 0.06, uVertical) * sin(p.x * 1.45 + t * 0.32 + fase)
                + 0.07 * sin(p.x * 3.20 - t * 0.47 + fase * 1.7)
-               + 0.08 * e;
+               + 0.11 * e;
   float d = p.y - centro;
   float pliegue = (0.045 + 0.05 * e) * sin(p.x * 6.5 + d * 8.0 - t * 0.7 + fase);
   float ancho = grosor + 0.06 * sin(p.x * 2.1 + t * 0.38 + fase) - 0.03 * e;
@@ -44,7 +44,7 @@ float cinta(vec2 p, float t, float fase, float grosor) {
 // Perfil redondeado de la cinta + hoyuelo suave bajo el puntero (cambia la luz, no el contorno).
 float altura(vec2 p, float t, float fase, float grosor) {
   float f = cinta(p, t, fase, grosor);
-  return sqrt(max(f, 0.0) / grosor) - 0.55 * empuje(p) * smoothstep(0.0, 0.03, f);
+  return sqrt(max(f, 0.0) / grosor) - 0.85 * empuje(p) * smoothstep(0.0, 0.03, f);
 }
 
 vec4 superficie(vec2 p, float t, float fase, float grosor) {

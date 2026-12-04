@@ -7,13 +7,13 @@ import { api } from '../api/cliente'
 import { AvisoConfirmacion } from '../components/Confirmacion'
 import { Dialogo } from '../components/Dialogo'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
-import { EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
-import { useCatalogos } from '../hooks/useCatalogos'
+import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
-import { etiquetaCodigo, fecha, hoyIso, mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
+import { fecha, hoyIso, mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
 
 interface Movimiento {
   id: string
@@ -225,7 +225,7 @@ export function Movimientos() {
       ) : (
         <>
           {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
-          <div className={`tabla-contenedor${consulta.actualizando ? ' tabla-contenedor--actualizando' : ''}`}>
+          <AreaTabla etiqueta={`Movimientos de ${propiedadNombre} en ${periodo}`} actualizando={consulta.actualizando}>
             <table className="tabla tabla--responsiva">
               <caption className="sr-only">
                 Movimientos de {propiedadNombre} en {periodo}
@@ -250,7 +250,7 @@ export function Movimientos() {
                   <tr key={movimiento.id}>
                     <td>{fecha(movimiento.fecha)}</td>
                     <td>
-                      {etiquetaCodigo(movimiento.categoria)}
+                      {etiquetaCatalogo(catalogos?.categoriaMovimiento, movimiento.categoria)}
                       <span className="celda-detalle">{movimiento.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'}</span>
                     </td>
                     <td className="col-secundaria">{movimiento.descripcion ?? '—'}</td>
@@ -273,7 +273,7 @@ export function Movimientos() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </AreaTabla>
         </>
       )}
 
@@ -321,7 +321,7 @@ export function Movimientos() {
             )}
             {movimientoEdicion && (
               <p className="modal__cuerpo-texto">
-                {movimientoEdicion.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de {etiquetaCodigo(movimientoEdicion.categoria).toLowerCase()} del{' '}
+                {movimientoEdicion.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de {etiquetaCatalogo(catalogos?.categoriaMovimiento, movimientoEdicion.categoria).toLowerCase()} del{' '}
                 {fecha(movimientoEdicion.fecha)}. Valor actual: <strong className="cifra">{moneda(movimientoEdicion.valor)}</strong>.
               </p>
             )}

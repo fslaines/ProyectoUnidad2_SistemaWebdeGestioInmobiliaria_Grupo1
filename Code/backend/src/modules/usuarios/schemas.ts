@@ -5,7 +5,7 @@ export const rolSchema = z.enum(['propietario', 'administrador', 'asistente'])
 export const crearUsuarioSchema = z.object({
   nombre: z.string().min(1, 'El nombre es obligatorio'),
   email: z.string().email('El correo no es válido'),
-  clave: z.string().min(8, 'La clave debe tener al menos 8 caracteres'),
+  clave: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
   rol: rolSchema,
 })
 

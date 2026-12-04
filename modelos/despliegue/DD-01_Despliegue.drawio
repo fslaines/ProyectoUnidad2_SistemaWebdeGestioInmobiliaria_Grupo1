@@ -1,0 +1,66 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="DD-01" name="DD-01 Despliegue">
+    <mxGraphModel dx="853" dy="466" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="545" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="titulo" parent="1" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;text;strokeColor=none;fillColor=none;fontSize=15;" value="DD-01 · Diagrama de despliegue UML" vertex="1">
+          <mxGeometry height="25" width="853" x="23" y="12" as="geometry" />
+        </mxCell>
+        <mxCell id="usuario" parent="1" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;shape=cube;size=4;boundedLbl=1;backgroundOutline=1;fillColor=#F5F8FD;strokeColor=#407DC4;fontSize=10;" value="«device»&lt;br&gt;PC / móvil del usuario&lt;br&gt;navegador web" vertex="1">
+          <mxGeometry height="38" width="117" x="375" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="servidor" parent="1" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;swimlane;startSize=35;swimlaneLine=0;rounded=1;arcSize=3;fillColor=#F8F8F8;swimlaneFillColor=#F8F8F8;strokeColor=#777777;fontSize=13;" value="«device» Servidor · Ubuntu Server 22.04 x64 · 1 vCPU · 1 GB RAM · 25 GB SSD&lt;br&gt;(en pruebas: VM Ubuntu 22.04 equivalente)" vertex="1">
+          <mxGeometry height="420" width="854" x="25" y="108" as="geometry" />
+        </mxCell>
+        <mxCell id="apache" parent="servidor" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;shape=cube;size=4;boundedLbl=1;backgroundOutline=1;fillColor=#F5F8FD;strokeColor=#407DC4;fontSize=10;" value="«execution environment»&lt;br&gt;Apache2 (existente)&lt;br&gt;TLS&lt;br&gt;VirtualHost → proxy local a Nginx" vertex="1">
+          <mxGeometry height="49" width="191" x="315" y="42" as="geometry" />
+        </mxCell>
+        <mxCell id="docker" parent="servidor" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;swimlane;startSize=24;swimlaneLine=0;rounded=1;arcSize=3;fillColor=#EDF3FC;swimlaneFillColor=#EDF3FC;strokeColor=#407DC4;fontSize=13;" value="«execution environment» Docker Engine + Docker Compose · red interna inmobiliaria_net" vertex="1">
+          <mxGeometry height="287" width="596" x="116" y="118" as="geometry" />
+        </mxCell>
+        <mxCell id="web" parent="docker" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;shape=cube;size=4;boundedLbl=1;backgroundOutline=1;fillColor=#F5F8FD;strokeColor=#407DC4;fontSize=10;" value="«container» web&lt;br&gt;Nginx + build React&lt;br&gt;/api → API" vertex="1">
+          <mxGeometry height="49" width="113" x="238" y="27" as="geometry" />
+        </mxCell>
+        <mxCell id="api" parent="docker" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;shape=cube;size=4;boundedLbl=1;backgroundOutline=1;fillColor=#F5F8FD;strokeColor=#407DC4;fontSize=10;" value="«container» api&lt;br&gt;Node.js 20 + Express (TS)&lt;br&gt;Solo red interna" vertex="1">
+          <mxGeometry height="39" width="137" x="226" y="109" as="geometry" />
+        </mxCell>
+        <mxCell id="db" parent="docker" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;shape=cube;size=4;boundedLbl=1;backgroundOutline=1;fillColor=#F5F8FD;strokeColor=#407DC4;fontSize=10;" value="«container» db&lt;br&gt;postgres:17-alpine&lt;br&gt;Solo red interna" vertex="1">
+          <mxGeometry height="38" width="125" x="232" y="183" as="geometry" />
+        </mxCell>
+        <mxCell id="pgdata" parent="docker" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;shape=cylinder3;boundedLbl=1;size=6;fillColor=#E9F7EC;strokeColor=#389654;fontSize=10;" value="«artifact» volumen pgdata" vertex="1">
+          <mxGeometry height="28" width="143" x="223" y="247" as="geometry" />
+        </mxCell>
+        <mxCell id="pdfs" parent="docker" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;shape=folder;tabWidth=38;tabHeight=7;fillColor=#E9F7EC;strokeColor=#389654;fontSize=10;" value="«artifact» volumen de PDF&lt;br&gt;(contratos / informes)" vertex="1">
+          <mxGeometry height="34" width="149" x="433" y="173" as="geometry" />
+        </mxCell>
+        <mxCell id="env" parent="servidor" style="html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#15191E;shape=note;size=7;fillColor=#FFF4BF;strokeColor=#BD982C;fontSize=10;" value=".env en el servidor&lt;br&gt;(no se sube a Git)" vertex="1">
+          <mxGeometry height="29" width="101" x="8" y="155" as="geometry" />
+        </mxCell>
+        <mxCell id="https" edge="1" parent="1" source="usuario" style="html=1;strokeColor=#454545;strokeWidth=1;fontSize=9;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;endArrow=block;endSize=5;" target="apache" value="HTTPS">
+          <mxGeometry relative="1" x="-0.4878" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="proxy" edge="1" parent="1" source="apache" style="html=1;strokeColor=#454545;strokeWidth=1;fontSize=9;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;endArrow=block;endSize=5;" target="web" value="HTTP (proxy local)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="http_api" edge="1" parent="1" source="web" style="html=1;strokeColor=#454545;strokeWidth=1;fontSize=9;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;endArrow=block;endSize=5;" target="api" value="HTTP /api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tcp" edge="1" parent="1" source="api" style="html=1;strokeColor=#454545;strokeWidth=1;fontSize=9;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;endArrow=block;endSize=5;" target="db" value="TCP (red interna)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="datos" edge="1" parent="1" source="db" style="html=1;strokeColor=#454545;strokeWidth=1;fontSize=9;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;endArrow=none;endSize=5;dashed=1;dashPattern=5 5;" target="pgdata" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="archivos" edge="1" parent="1" source="api" style="html=1;strokeColor=#454545;strokeWidth=1;fontSize=9;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.65;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;endArrow=none;endSize=5;dashed=1;dashPattern=5 5;" target="pdfs" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="config" edge="1" parent="1" source="env" style="html=1;strokeColor=#454545;strokeWidth=1;fontSize=9;labelBackgroundColor=#FFFFFF;exitX=0.72;exitY=1;entryX=0;entryY=0.35;exitPerimeter=0;entryPerimeter=0;endArrow=none;endSize=5;dashed=1;dashPattern=5 5;" target="api" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

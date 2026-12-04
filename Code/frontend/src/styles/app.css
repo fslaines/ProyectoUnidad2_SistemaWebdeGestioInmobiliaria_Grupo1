@@ -410,8 +410,10 @@ button.boton-enlace:hover {
   outline: none;
 }
 
+/* Mismo ancho y ritmo vertical en todas las pantallas internas. */
 .pagina {
-  max-width: 1200px;
+  max-width: var(--ancho-pagina);
+  min-width: 0;
 }
 
 .layout__velo {
@@ -1789,13 +1791,232 @@ a.kpi--enlace .icono {
 
 /* ---------- Matriz de permisos ---------- */
 
-.matriz-permisos th,
-.matriz-permisos td {
+table.tabla.matriz-permisos th,
+table.tabla.matriz-permisos td {
   text-align: center;
 }
 
-.matriz-permisos td:first-child,
-.matriz-permisos th:first-child {
+table.tabla.matriz-permisos th:first-child {
   text-align: left;
-  text-transform: capitalize;
+}
+
+/* Móvil: acción principal primero y a todo el ancho; las secundarias debajo. */
+@media (max-width: 560px) {
+  .encabezado-pagina .grupo-botones {
+    width: 100%;
+    flex-direction: column-reverse;
+  }
+
+  .encabezado-pagina .grupo-botones button {
+    width: 100%;
+  }
+}
+
+/* ---------- Secciones dentro de una pantalla ---------- */
+
+.seccion {
+  margin-bottom: 28px;
+}
+
+.seccion__titulo {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+
+.seccion__ayuda {
+  margin: -4px 0 12px;
+  font-size: 13.5px;
+  color: var(--color-texto-suave);
+}
+
+.primera-mayuscula::first-letter {
+  text-transform: uppercase;
+}
+
+.nota-calculo {
+  margin: 4px 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--radio-campo);
+  background: var(--color-info-fondo);
+  color: var(--color-texto);
+  font-size: 14px;
+  white-space: normal;
+}
+
+/* ---------- Casillas (matriz de permisos, «Usuario activo») ---------- */
+
+input.casilla {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-boton);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+input.casilla:disabled {
+  cursor: not-allowed;
+}
+
+.campo--casilla label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.matriz-permisos tbody th {
+  font-weight: 600;
+  text-align: left;
+}
+
+.matriz-permisos td {
+  padding: 6px 16px;
+}
+
+/* ---------- Avisos de vencimiento: vencidos (rojo) y por vencer (ámbar) ---------- */
+
+.panel--atencion {
+  border-color: var(--color-advertencia-borde);
+  box-shadow: inset 4px 0 0 var(--color-advertencia);
+}
+
+.avisos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.avisos__titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 4px 0 2px;
+}
+
+.avisos__grupo--vencidos .avisos__titulo {
+  color: var(--color-peligro-texto);
+}
+
+.avisos__grupo--por-vencer .avisos__titulo {
+  color: var(--color-advertencia-texto);
+}
+
+/* ---------- «Nueva propiedad» + «Agregar nuevo contrato» ---------- */
+
+.fieldset-plano {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.fieldset-plano:disabled {
+  opacity: 0.7;
+}
+
+/* La casilla ocupa toda la fila: área táctil cómoda y texto que explica qué hace. */
+.opcion-contrato {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 6px 0 4px;
+  padding: 14px 16px;
+  border: 1px dashed var(--color-borde-fuerte);
+  border-radius: var(--radio);
+  background: var(--color-superficie-sutil);
+  cursor: pointer;
+  transition:
+    border-color var(--duracion) var(--curva),
+    background-color var(--duracion) var(--curva);
+}
+
+.opcion-contrato:hover {
+  border-color: var(--color-primario);
+}
+
+.opcion-contrato--activa {
+  border-style: solid;
+  border-color: var(--color-primario);
+  background: var(--color-info-fondo);
+}
+
+.opcion-contrato input.casilla {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.opcion-contrato__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.opcion-contrato__texto span {
+  color: var(--color-texto-suave);
+  font-size: 13px;
+}
+
+.seccion-contrato {
+  margin: 14px 0 0;
+  padding: 16px 16px 4px;
+  border: 1px solid var(--color-borde);
+  border-left: 4px solid var(--color-primario);
+  border-radius: var(--radio);
+  min-width: 0;
+  scroll-margin-top: 12px;
+  animation: seccion-contrato var(--duracion-lenta) var(--curva) both;
+}
+
+.seccion-contrato legend {
+  padding: 0 6px;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.seccion-contrato__nota {
+  margin: 0 0 12px;
+}
+
+@keyframes seccion-contrato {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.alerta--exito {
+  background: var(--color-exito-fondo);
+  border-color: color-mix(in srgb, var(--color-exito) 35%, transparent);
+  color: var(--color-exito-texto);
+}
+
+/* El input de archivo oculto (.sr-only, absoluto) queda contenido en su campo y no desborda el modal. */
+.campo-archivo {
+  position: relative;
+  min-width: 0;
+}
+
+/* El título del modal queda visible al desplazar formularios largos (p. ej. propiedad + contrato). */
+.modal__encabezado {
+  position: sticky;
+  top: -20px;
+  z-index: 2;
+  margin: -20px -22px 12px;
+  padding: 16px 22px 10px;
+  background: var(--color-superficie);
+  border-bottom: 1px solid var(--color-borde);
+}
+
+@media (max-width: 480px) {
+  .modal__encabezado {
+    top: -18px;
+    margin: -18px -16px 12px;
+    padding: 14px 16px 10px;
+  }
 }

@@ -55,7 +55,7 @@ export async function iniciarSesion(email: string, clave: string, captcha: strin
   // Mismo mensaje si el email no existe o si la clave está mal, para no revelar qué falló.
   if (!usuario) {
     registrarFallo(email)
-    throw new ErrorHttp(401, 'credenciales_invalidas', 'Correo o clave incorrectos')
+    throw new ErrorHttp(401, 'credenciales_invalidas', 'Correo o contraseña incorrectos')
   }
 
   if (!usuario.activo) {
@@ -65,7 +65,7 @@ export async function iniciarSesion(email: string, clave: string, captcha: strin
   const coincide = await bcrypt.compare(clave, usuario.password_hash)
   if (!coincide) {
     registrarFallo(email)
-    throw new ErrorHttp(401, 'credenciales_invalidas', 'Correo o clave incorrectos')
+    throw new ErrorHttp(401, 'credenciales_invalidas', 'Correo o contraseña incorrectos')
   }
 
   intentosFallidos.delete(email)

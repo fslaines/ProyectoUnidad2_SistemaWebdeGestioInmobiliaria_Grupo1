@@ -10,7 +10,7 @@ import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
 import { MenuAcciones } from '../components/MenuAcciones'
-import { useCatalogos } from '../hooks/useCatalogos'
+import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
@@ -266,7 +266,7 @@ export function Inventario() {
                       <td className="cifra">{bien.cantidad}</td>
                       <td className="cifra col-secundaria">{moneda(bien.precio_unitario)}</td>
                       <td>
-                        <span className={`etiqueta ${baja ? 'etiqueta--neutral' : 'etiqueta--activo'}`}>{etiquetaCodigo(bien.estado)}</span>
+                        <span className={`etiqueta ${baja ? 'etiqueta--neutral' : 'etiqueta--activo'}`}>{etiquetaCatalogo(catalogos?.estadoBien, bien.estado)}</span>
                       </td>
                       <td className="celda-acciones">
                         <div className="acciones-en-linea">

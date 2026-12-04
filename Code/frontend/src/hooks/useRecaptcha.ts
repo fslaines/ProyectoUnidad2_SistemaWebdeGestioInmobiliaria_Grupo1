@@ -7,6 +7,10 @@ const CLAVE_PRUEBA_GOOGLE = '6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI'
 export const RECAPTCHA_SITE_KEY: string = import.meta.env.VITE_RECAPTCHA_SITE_KEY || CLAVE_PRUEBA_GOOGLE
 export const RECAPTCHA_ES_PRUEBA = RECAPTCHA_SITE_KEY === CLAVE_PRUEBA_GOOGLE
 
+if (RECAPTCHA_ES_PRUEBA && import.meta.env.PROD) {
+  console.warn('CasaControl: compilación de producción sin VITE_RECAPTCHA_SITE_KEY; se usa la clave de prueba de reCAPTCHA.')
+}
+
 const ID_SCRIPT = 'recaptcha-api'
 const CALLBACK_GLOBAL = '__casaControlRecaptchaListo'
 const LIMITE_CARGA_MS = 12_000

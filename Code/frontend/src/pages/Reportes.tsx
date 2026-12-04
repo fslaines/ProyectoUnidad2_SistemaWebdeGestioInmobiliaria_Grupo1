@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api/cliente'
-import { EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
-import { useCatalogos } from '../hooks/useCatalogos'
+import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useColores } from '../hooks/useColores'
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
-import { etiquetaCodigo, mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
+import { mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
 
 interface FilaReporte {
   propiedad_id: string
@@ -36,6 +37,7 @@ const SERIES = [
 
 export function Reportes() {
   const colores = useColores()
+  const reducirMovimiento = usePrefersReducedMotion()
   const catalogos = useCatalogos()
   const opciones = useOpcionesPropiedades()
   const [params, setParams] = useSearchParams()
@@ -107,7 +109,7 @@ export function Reportes() {
   const alcance = propiedadId
     ? (opciones.datos?.find((p) => p.id === propiedadId)?.nombre ?? 'propiedad seleccionada')
     : tipoRenta
-      ? `propiedades en renta ${etiquetaCodigo(tipoRenta).toLowerCase()}`
+      ? `propiedades en renta ${etiquetaCatalogo(catalogos?.tipoRenta, tipoRenta).toLowerCase()}`
       : 'todo el portafolio'
 
   return (
@@ -206,16 +208,17 @@ export function Reportes() {
                   <XAxis dataKey="nombre" tick={{ fontSize: 11, fill: colores.eje }} interval={0} angle={-20} textAnchor="end" height={60} />
                   <YAxis tick={{ fontSize: 11, fill: colores.eje }} tickFormatter={(v: number) => moneda(v, { sinDecimales: true })} width={80} />
                   <Tooltip formatter={(valor) => moneda(Number(valor))} />
-                  <Legend wrapperStyle={{ fontSize: 13 }} />
+                  {/* Sin ordenar: la leyenda sigue el orden de las barras (ingresos, egresos, comisión, utilidad). */}
+                  <Legend wrapperStyle={{ fontSize: 13 }} itemSorter={null} />
                   {SERIES.map((serie) => (
-                    <Bar key={serie.clave} dataKey={serie.clave} fill={colores[serie.clave]} name={serie.nombre} radius={[4, 4, 0, 0]} />
+                    <Bar key={serie.clave} dataKey={serie.clave} fill={colores[serie.clave]} name={serie.nombre} radius={[4, 4, 0, 0]} isAnimationActive={!reducirMovimiento} />
                   ))}
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </figure>
 
-          <div className={`tabla-contenedor${consulta.actualizando ? ' tabla-contenedor--actualizando' : ''}`}>
+          <AreaTabla etiqueta={`Reporte de ${periodo}`} actualizando={consulta.actualizando}>
             <table className="tabla tabla--responsiva">
               <caption className="sr-only">Reporte de {periodo}</caption>
               <thead>
@@ -242,7 +245,7 @@ export function Reportes() {
                 {filas.map((fila) => (
                   <tr key={fila.propiedad_id}>
                     <th scope="row">{fila.propiedad_nombre}</th>
-                    <td className="col-secundaria">{etiquetaCodigo(fila.tipo_renta)}</td>
+                    <td className="col-secundaria">{etiquetaCatalogo(catalogos?.tipoRenta, fila.tipo_renta)}</td>
                     <td className="cifra">{moneda(fila.ingresos)}</td>
                     <td className="cifra">{moneda(fila.egresos)}</td>
                     <td className="cifra col-secundaria">{moneda(fila.comision)}</td>
@@ -251,7 +254,7 @@ export function Reportes() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </AreaTabla>
         </>
       )}
     </div>
