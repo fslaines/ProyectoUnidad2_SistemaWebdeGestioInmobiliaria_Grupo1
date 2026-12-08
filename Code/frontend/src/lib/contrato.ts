@@ -1,14 +1,26 @@
 import { z } from 'zod'
+import { fecha } from './formato'
 
 // Datos de un contrato sin la propiedad: los comparten «Nuevo contrato» (Contratos) y la opción
 // «Agregar nuevo contrato» dentro de «Nueva propiedad» (Propiedades).
+
+export type TipoContrato = 'arrendamiento' | 'administracion' | 'anticresis'
+
+// '0' es una comisión del 0 % (válida); '' significa que todavía no se eligió.
+export const PORCENTAJES_COMISION = ['0', '20', '25', '30'] as const
+
 const camposContrato = {
-  tipo: z.enum(['arrendamiento', 'administracion', 'anticresis']),
-  fecha_firma: z.string().min(1, 'La fecha de firma es obligatoria'),
-  fecha_inicio: z.string().min(1, 'La fecha de inicio es obligatoria'),
-  fecha_vencimiento: z.string().min(1, 'La fecha de vencimiento es obligatoria'),
-  garantia: z.coerce.number({ message: 'Ingresa un número' }).min(0, 'No puede ser negativa').default(0),
+  // '' mientras el usuario no elige (p. ej. tras cambiar a un tipo de renta incompatible).
+  tipo: z.enum(['arrendamiento', 'administracion', 'anticresis'], { message: 'Elige el tipo de contrato' }),
+  fecha_firma: z.string().min(1, 'Indica la fecha en que se firmó el contrato'),
+  fecha_inicio: z.string().min(1, 'Indica desde qué día rige el contrato'),
+  fecha_vencimiento: z.string().min(1, 'Indica hasta qué día rige el contrato'),
+  garantia: z.coerce
+    .number({ message: 'Escribe la garantía en números, por ejemplo 500 o 0' })
+    .min(0, 'La garantía no puede ser negativa; escribe 0 si no hay')
+    .default(0),
   porcentaje_comision: z.string().optional(),
+  administrador_propiedad_id: z.string().optional(),
   dias_aviso: z.string().optional(),
   inquilino_nombre: z.string().optional(),
   inquilino_cedula: z.string().optional(),
@@ -16,19 +28,52 @@ const camposContrato = {
   inquilino_email: z.string().optional(),
 }
 
-type ReglasContrato = { tipo: string; fecha_inicio: string; fecha_vencimiento: string; porcentaje_comision?: string }
+type ReglasContrato = {
+  tipo: string
+  fecha_firma: string
+  fecha_inicio: string
+  fecha_vencimiento: string
+  porcentaje_comision?: string
+  administrador_propiedad_id?: string
+  dias_aviso?: string
+}
+
+function diaSiguiente(iso: string) {
+  const [a, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(a, m - 1, d + 1)).toISOString().slice(0, 10)
+}
 
 // Reglas entre campos (se aplican después de .extend, que zod no permite sobre esquemas ya refinados).
 function conReglas<T extends z.ZodType<ReglasContrato>>(esquema: T) {
-  return esquema
-    .refine((d) => !d.fecha_inicio || !d.fecha_vencimiento || d.fecha_vencimiento > d.fecha_inicio, {
-      message: 'Debe ser posterior a la fecha de inicio',
-      path: ['fecha_vencimiento'],
-    })
-    .refine((d) => d.tipo !== 'administracion' || !!d.porcentaje_comision, {
-      message: 'Selecciona el porcentaje de comisión',
-      path: ['porcentaje_comision'],
-    })
+  return esquema.superRefine((d, ctx) => {
+    if (d.fecha_firma && d.fecha_inicio && d.fecha_inicio < d.fecha_firma) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fecha_inicio'],
+        message: `No puede ser anterior a la firma (${fecha(d.fecha_firma)}). Elige ese día o uno posterior.`,
+      })
+    }
+    if (d.fecha_inicio && d.fecha_vencimiento && d.fecha_vencimiento <= d.fecha_inicio) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fecha_vencimiento'],
+        message: `Debe ser posterior al inicio (${fecha(d.fecha_inicio)}). Elige el ${fecha(diaSiguiente(d.fecha_inicio))} o una fecha más adelante.`,
+      })
+    }
+    if (d.tipo === 'administracion' && !d.porcentaje_comision) {
+      ctx.addIssue({ code: 'custom', path: ['porcentaje_comision'], message: 'Elige el porcentaje de comisión; si no se cobra, elige 0 %.' })
+    }
+    if (d.tipo === 'administracion' && !d.administrador_propiedad_id) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['administrador_propiedad_id'],
+        message: 'Elige quién administrará la propiedad o regístralo con «Registrar administrador de la propiedad».',
+      })
+    }
+    if (d.dias_aviso && (!/^\d+$/.test(d.dias_aviso))) {
+      ctx.addIssue({ code: 'custom', path: ['dias_aviso'], message: 'Escribe un número entero de días, por ejemplo 30.' })
+    }
+  })
 }
 
 export const esquemaDatosContrato = conReglas(z.object(camposContrato))
@@ -46,6 +91,7 @@ export const VALORES_INICIALES_CONTRATO: DatosContratoEntrada = {
   fecha_vencimiento: '',
   garantia: 0,
   porcentaje_comision: '',
+  administrador_propiedad_id: '',
   dias_aviso: '',
   inquilino_nombre: '',
   inquilino_cedula: '',
@@ -53,12 +99,40 @@ export const VALORES_INICIALES_CONTRATO: DatosContratoEntrada = {
   inquilino_email: '',
 }
 
-// Cuerpo multipart que espera POST /api/contratos.
+/**
+ * Tipos de contrato que admite una propiedad según su tipo de renta (mismas reglas que el backend):
+ * - Anticresis no se elige como contrato: se registra con el tipo de renta «Anticresis» y el contrato
+ *   queda fijo como anticresis (así lo guarda el modelo actual: contrato.tipo = 'anticresis').
+ * - La renta Tradicional no admite Administración.
+ */
+export function reglasTipoContrato(tipoRenta: string | null | undefined): { fijo: TipoContrato | null; permitidos: TipoContrato[] } {
+  if (tipoRenta === 'anticresis') return { fijo: 'anticresis', permitidos: ['anticresis'] }
+  if (tipoRenta === 'tradicional') return { fijo: null, permitidos: ['arrendamiento'] }
+  return { fijo: null, permitidos: ['arrendamiento', 'administracion'] }
+}
+
+/** Por qué el tipo elegido dejó de ser compatible (para pedir otro), o null si sigue siéndolo. */
+export function motivoTipoIncompatible(tipo: string, tipoRenta: string | null | undefined) {
+  if (!tipo || reglasTipoContrato(tipoRenta).permitidos.includes(tipo as TipoContrato)) return null
+  if (tipo === 'administracion') return 'La renta tradicional no admite contratos de administración. Elige un tipo compatible, por ejemplo «Arrendamiento».'
+  if (tipo === 'anticresis') return 'La anticresis se registra eligiendo «Anticresis» como tipo de renta. Elige un tipo de contrato compatible.'
+  return 'Este tipo de contrato no aplica al tipo de renta elegido. Elige otro.'
+}
+
+// Cuerpo multipart que espera POST /api/contratos. Solo envía los campos que aplican al tipo:
+// los datos ocultos (p. ej. comisión al cambiar a arrendamiento) se conservan en el formulario, no se envían.
 export function formDataContrato(datos: DatosContrato, propiedadId: string, archivo: File) {
+  const esAdministracion = datos.tipo === 'administracion'
+  const soloAdministracion = new Set(['porcentaje_comision', 'administrador_propiedad_id'])
+  const soloInquilino = new Set(['inquilino_nombre', 'inquilino_cedula', 'inquilino_telefono', 'inquilino_email'])
+
   const formData = new FormData()
   formData.append('propiedad_id', propiedadId)
   for (const [clave, valor] of Object.entries(datos)) {
-    if (valor !== undefined && valor !== '') formData.append(clave, String(valor))
+    if (valor === undefined || valor === '') continue
+    if (soloAdministracion.has(clave) && !esAdministracion) continue
+    if (soloInquilino.has(clave) && esAdministracion) continue
+    formData.append(clave, String(valor))
   }
   formData.append('pdf', archivo)
   return formData

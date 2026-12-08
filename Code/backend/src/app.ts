@@ -1,6 +1,7 @@
 import express from 'express'
 import { pool } from './db.js'
 import { manejadorErrores, noEncontrado } from './middlewares/errores.js'
+import { rutasAdministradores } from './modules/administradores/routes.js'
 import { rutasAuth } from './modules/auth/routes.js'
 import { rutasCatalogos } from './modules/catalogos/routes.js'
 import { rutasCierre } from './modules/cierre/routes.js'
@@ -38,6 +39,7 @@ app.use('/api/roles', rutasRoles)
 app.use('/api/catalogos', rutasCatalogos)
 app.use('/api/propiedades', rutasPropiedades)
 app.use('/api/contratos', rutasContratos)
+app.use('/api/administradores', rutasAdministradores)
 app.use('/api/inventario', rutasInventario)
 app.use('/api/movimientos', rutasMovimientos)
 app.use('/api/informes', rutasInformes)

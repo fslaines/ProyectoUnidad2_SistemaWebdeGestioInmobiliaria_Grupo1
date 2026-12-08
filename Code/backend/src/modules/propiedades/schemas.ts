@@ -1,9 +1,12 @@
 import { z } from 'zod'
+import { idSchema } from '../../utils/alcance.js'
 
 export const estadoPropiedadSchema = z.enum(['rentada', 'libre', 'mantenimiento'])
 
 export const crearPropiedadSchema = z
   .object({
+    // Obligatorio para el administrador del sistema; un propietario no lo envía (se usa su sesión).
+    propietario_id: idSchema.optional(),
     nombre: z.string().min(1, 'El nombre es obligatorio'),
     ubicacion: z.string().min(1, 'La ubicación es obligatoria'),
     clasificacion: z.string().min(1, 'La clasificación es obligatoria'),

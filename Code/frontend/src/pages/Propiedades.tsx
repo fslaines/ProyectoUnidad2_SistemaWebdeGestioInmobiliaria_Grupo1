@@ -16,7 +16,7 @@ import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { esquemaDatosContrato, formDataContrato, VALORES_INICIALES_CONTRATO, type DatosContrato, type DatosContratoEntrada } from '../lib/contrato'
-import { fecha, hoyIso, mensajeError } from '../lib/formato'
+import { camposError, fecha, hoyIso, mensajeError } from '../lib/formato'
 
 interface Propiedad {
   id: string
@@ -27,6 +27,16 @@ interface Propiedad {
   infraestructura: string | null
   tipo_renta: string | null
   estado: 'rentada' | 'libre' | 'mantenimiento'
+  propietario_id: string
+  propietario_nombre: string
+  // Persona a cargo según el contrato de administración vigente (null si no hay).
+  administrador_nombre: string | null
+  administrador_es_propietario: boolean | null
+}
+
+interface OpcionPropietario {
+  id: string
+  nombre: string
 }
 
 interface PeriodoModalidad {
@@ -36,23 +46,34 @@ interface PeriodoModalidad {
   hasta: string | null
 }
 
-const esquemaPropiedad = z
-  .object({
-    nombre: z.string().trim().min(1, 'El nombre es obligatorio'),
-    ubicacion: z.string().trim().min(1, 'La ubicación es obligatoria'),
-    clasificacion: z.string().min(1, 'Selecciona una clasificación'),
-    metros_cuadrados: z.coerce.number({ message: 'Ingresa un número' }).positive('Debe ser mayor a 0'),
-    infraestructura: z.string().optional(),
-    estado: z.enum(['rentada', 'libre', 'mantenimiento']),
-    tipo_renta: z.string().optional(),
-  })
-  .refine((datos) => datos.estado !== 'rentada' || !!datos.tipo_renta, {
-    message: 'Una propiedad rentada necesita tipo de renta',
-    path: ['tipo_renta'],
-  })
+// El administrador del sistema elige el dueño; para un propietario el servidor usa su sesión.
+function crearEsquemaPropiedad(elegirPropietario: boolean) {
+  return z
+    .object({
+      propietario_id: z.string().optional(),
+      nombre: z.string().trim().min(1, 'Escribe un nombre que identifique el inmueble, por ejemplo «Depto. Centro 101»'),
+      ubicacion: z.string().trim().min(1, 'Escribe la dirección o el sector del inmueble'),
+      clasificacion: z.string().min(1, 'Elige la clasificación del inmueble'),
+      metros_cuadrados: z.coerce
+        .number({ message: 'Escribe la superficie en números, por ejemplo 72.5' })
+        .positive('La superficie debe ser mayor a 0 m²'),
+      infraestructura: z.string().optional(),
+      estado: z.enum(['rentada', 'libre', 'mantenimiento']),
+      tipo_renta: z.string().optional(),
+    })
+    .superRefine((datos, ctx) => {
+      if (datos.estado === 'rentada' && !datos.tipo_renta) {
+        ctx.addIssue({ code: 'custom', path: ['tipo_renta'], message: 'Una propiedad rentada necesita tipo de renta: elige uno de la lista' })
+      }
+      if (elegirPropietario && !datos.propietario_id) {
+        ctx.addIssue({ code: 'custom', path: ['propietario_id'], message: 'Elige a qué propietario pertenece el inmueble' })
+      }
+    })
+}
 
-type FormularioPropiedad = z.output<typeof esquemaPropiedad>
-type FormularioPropiedadEntrada = z.input<typeof esquemaPropiedad>
+type FormularioPropiedad = z.output<ReturnType<typeof crearEsquemaPropiedad>>
+type FormularioPropiedadEntrada = z.input<ReturnType<typeof crearEsquemaPropiedad>>
+const CAMPOS_PROPIEDAD = ['propietario_id', 'nombre', 'ubicacion', 'clasificacion', 'metros_cuadrados', 'infraestructura', 'estado', 'tipo_renta'] as const
 
 const esquemaEditarPropiedad = z.object({
   nombre: z.string().trim().min(1, 'El nombre es obligatorio'),
@@ -151,46 +172,83 @@ export function Propiedades() {
   // ---------- Alta: la propiedad y, si se marca, su contrato ----------
   const { sesion } = useAuth()
   const puedeRegistrarContratos = !!sesion?.permisos.contratos
+  // Un propietario registra a su nombre; el administrador del sistema (u otro rol autorizado) elige el dueño.
+  const sesionEsPropietario = sesion?.rol === 'propietario'
   const [modalAltaAbierto, setModalAltaAbierto] = useState(false)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
   const [agregarContrato, setAgregarContrato] = useState(false)
   const [archivoContrato, setArchivoContrato] = useState<File | null>(null)
   const [errorArchivoContrato, setErrorArchivoContrato] = useState<string | null>(null)
+  const [guardandoAlta, setGuardandoAlta] = useState(false)
   // Si la propiedad se guardó pero el contrato no, el reintento solo envía el contrato (sin duplicar la propiedad).
   const [propiedadCreada, setPropiedadCreada] = useState<{ id: string; nombre: string } | null>(null)
   const seccionContratoRef = useRef<HTMLFieldSetElement>(null)
+  const formularioAltaRef = useRef<HTMLFormElement>(null)
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    watch,
-    formState: { errors, isSubmitting },
-  } = useForm<FormularioPropiedadEntrada, unknown, FormularioPropiedad>({
+  const [propietarios, setPropietarios] = useState<OpcionPropietario[] | null>(null)
+  const [errorPropietarios, setErrorPropietarios] = useState<string | null>(null)
+
+  async function cargarPropietarios() {
+    setErrorPropietarios(null)
+    try {
+      const { data } = await api.get<OpcionPropietario[]>('/propiedades/propietarios')
+      setPropietarios(data)
+    } catch (error) {
+      setErrorPropietarios(mensajeError(error, 'No se pudo cargar la lista de propietarios.'))
+    }
+  }
+
+  const esquemaPropiedad = useMemo(() => crearEsquemaPropiedad(!sesionEsPropietario), [sesionEsPropietario])
+  const formPropiedad = useForm<FormularioPropiedadEntrada, unknown, FormularioPropiedad>({
     resolver: zodResolver(esquemaPropiedad),
     defaultValues: { estado: 'libre' },
+    // Cada campo se valida al salir de él y, desde entonces, a cada cambio.
+    mode: 'onTouched',
+    // El foco al primer error se maneja a mano: hay dos formularios y el PDF en el mismo diálogo.
+    shouldFocusError: false,
   })
-  const estadoSeleccionado = watch('estado')
-
   const {
-    register: registrarContrato,
-    handleSubmit: handleSubmitContrato,
-    reset: resetContrato,
-    watch: watchContrato,
-    trigger: validarContrato,
-    formState: { errors: errorsContrato, isSubmitting: guardandoContrato },
-  } = useForm<DatosContratoEntrada, unknown, DatosContrato>({ resolver: zodResolver(esquemaDatosContrato) })
-  const tipoContrato = watchContrato('tipo')
-  const guardandoAlta = isSubmitting || guardandoContrato
+    register,
+    reset,
+    watch,
+    formState: { errors },
+  } = formPropiedad
+  const estadoSeleccionado = watch('estado')
+  const tipoRentaSeleccionado = watch('tipo_renta')
+  const propietarioSeleccionado = watch('propietario_id')
+
+  const formContrato = useForm<DatosContratoEntrada, unknown, DatosContrato>({
+    resolver: zodResolver(esquemaDatosContrato),
+    defaultValues: VALORES_INICIALES_CONTRATO,
+    mode: 'onTouched',
+    shouldFocusError: false,
+  })
+
+  // Libre: no admite contrato. Lo ya escrito en el contrato se conserva por si vuelve a un estado compatible.
+  const contratoAplicable = puedeRegistrarContratos && estadoSeleccionado !== 'libre'
+  const conContrato = agregarContrato && contratoAplicable
+  // La renta solo cuenta si la propiedad está rentada (el campo se oculta en los demás estados).
+  const rentaEfectiva = estadoSeleccionado === 'rentada' ? tipoRentaSeleccionado || null : null
 
   function abrirAlta() {
     setErrorFormulario(null)
-    reset({ nombre: '', ubicacion: '', clasificacion: '', metros_cuadrados: undefined, infraestructura: '', estado: 'libre', tipo_renta: '' })
-    resetContrato(VALORES_INICIALES_CONTRATO)
+    reset({
+      propietario_id: '',
+      nombre: '',
+      ubicacion: '',
+      clasificacion: '',
+      metros_cuadrados: undefined,
+      infraestructura: '',
+      estado: 'libre',
+      tipo_renta: '',
+    })
+    formContrato.reset(VALORES_INICIALES_CONTRATO)
     setAgregarContrato(false)
     setArchivoContrato(null)
     setErrorArchivoContrato(null)
     setPropiedadCreada(null)
+    setGuardandoAlta(false)
+    if (!sesionEsPropietario) void cargarPropietarios()
     setModalAltaAbierto(true)
   }
 
@@ -207,6 +265,31 @@ export function Propiedades() {
     requestAnimationFrame(() => seccionContratoRef.current?.scrollIntoView({ block: 'start', behavior: suave ? 'smooth' : 'auto' }))
   }
 
+  // Lleva el foco al primer campo con error, en el orden en que aparece en el diálogo.
+  function enfocarPrimerError() {
+    requestAnimationFrame(() => {
+      formularioAltaRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    })
+  }
+
+  // Coloca junto a cada campo los errores que devolvió el servidor. Devuelve si alguno se ubicó.
+  function aplicarErroresServidor(error: unknown, destino: 'propiedad' | 'contrato') {
+    let ubicados = 0
+    for (const [campo, mensaje] of Object.entries(camposError(error))) {
+      if (campo === 'pdf') {
+        setErrorArchivoContrato(mensaje)
+        ubicados++
+      } else if (destino === 'propiedad' && (CAMPOS_PROPIEDAD as readonly string[]).includes(campo)) {
+        formPropiedad.setError(campo as (typeof CAMPOS_PROPIEDAD)[number], { type: 'server', message: mensaje })
+        ubicados++
+      } else if (destino === 'contrato' && campo in VALORES_INICIALES_CONTRATO) {
+        formContrato.setError(campo as keyof DatosContratoEntrada, { type: 'server', message: mensaje })
+        ubicados++
+      }
+    }
+    return ubicados > 0
+  }
+
   // Envía el contrato de una propiedad ya registrada. Devuelve el mensaje de error o null.
   async function enviarContrato(propiedadId: string, datos: DatosContrato) {
     try {
@@ -216,7 +299,7 @@ export function Propiedades() {
       return null
     } catch (error) {
       const mensaje = mensajeError(error, 'No se pudo guardar el contrato.')
-      if (/pdf/i.test(mensaje)) setErrorArchivoContrato(mensaje)
+      if (!aplicarErroresServidor(error, 'contrato') && /pdf/i.test(mensaje)) setErrorArchivoContrato(mensaje)
       return mensaje
     }
   }
@@ -229,51 +312,73 @@ export function Propiedades() {
 
   async function enviarAlta(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
+    if (guardandoAlta) return
     setErrorFormulario(null)
-    const faltaPdf = agregarContrato && !archivoContrato
-    if (faltaPdf) setErrorArchivoContrato('Adjunta el contrato firmado en PDF.')
 
-    // Reintento: la propiedad ya se guardó, solo falta su contrato.
-    if (propiedadCreada) {
-      if (faltaPdf) return
-      await handleSubmitContrato(async (datosContrato) => {
-        const fallo = await enviarContrato(propiedadCreada.id, datosContrato)
-        if (fallo) setErrorFormulario(`El contrato no se pudo guardar: ${fallo}`)
-        else await terminarAlta(`Contrato de «${propiedadCreada.nombre}» registrado.`)
+    // 1. Se validan los dos bloques (y el PDF) a la vez para mostrar todos los errores juntos.
+    //    handleSubmit marca cada formulario como enviado: desde ahí cada corrección se revalida al escribir.
+    const datos: { propiedad?: FormularioPropiedad; contrato?: DatosContrato } = {}
+    if (!propiedadCreada) {
+      await formPropiedad.handleSubmit((valores) => {
+        datos.propiedad = valores
       })()
+    }
+    if (conContrato) {
+      await formContrato.handleSubmit((valores) => {
+        datos.contrato = valores
+      })()
+    }
+    const faltaPdf = conContrato && !archivoContrato
+    if (faltaPdf) setErrorArchivoContrato('Adjunta el contrato firmado: pulsa «Elegir PDF» y selecciona el archivo.')
+
+    if ((!propiedadCreada && !datos.propiedad) || (conContrato && !datos.contrato) || faltaPdf) {
+      enfocarPrimerError()
       return
     }
 
-    // Se validan los dos bloques a la vez para mostrar todos los errores juntos.
-    const contratoValido = agregarContrato ? await validarContrato() : true
-    await handleSubmit(async (datos) => {
-      if (agregarContrato && (!contratoValido || faltaPdf)) return
-
-      let creada: { id: string; nombre: string }
-      try {
-        const { data } = await api.post<{ id: string }>('/propiedades', { ...datos, tipo_renta: datos.tipo_renta || undefined })
-        creada = { id: data.id, nombre: datos.nombre }
-      } catch (error) {
-        // El formulario conserva lo escrito para corregir y reintentar.
-        setErrorFormulario(mensajeError(error, 'No se pudo guardar la propiedad.'))
-        return
-      }
-
-      if (!agregarContrato) {
-        await terminarAlta(`Propiedad «${datos.nombre}» registrada.`)
-        return
-      }
-
-      await handleSubmitContrato(async (datosContrato) => {
-        const fallo = await enviarContrato(creada.id, datosContrato)
-        if (fallo) {
-          setPropiedadCreada(creada)
-          setErrorFormulario(`La propiedad «${creada.nombre}» quedó registrada, pero el contrato no: ${fallo} Corrígelo y pulsa «Guardar contrato».`)
-        } else {
-          await terminarAlta(`Propiedad «${creada.nombre}» y su contrato registrados.`)
+    setGuardandoAlta(true)
+    try {
+      // 2. Propiedad (se omite en el reintento: ya existe).
+      let creada = propiedadCreada
+      if (!creada) {
+        const propiedad = datos.propiedad!
+        try {
+          const { data } = await api.post<{ id: string }>('/propiedades', {
+            ...propiedad,
+            propietario_id: sesionEsPropietario ? undefined : propiedad.propietario_id,
+            tipo_renta: propiedad.estado === 'rentada' ? propiedad.tipo_renta || undefined : undefined,
+          })
+          creada = { id: data.id, nombre: propiedad.nombre }
+        } catch (error) {
+          // El formulario conserva todo lo escrito (también el contrato y su PDF) para corregir y reintentar.
+          aplicarErroresServidor(error, 'propiedad')
+          setErrorFormulario(mensajeError(error, 'No se pudo guardar la propiedad.'))
+          enfocarPrimerError()
+          return
         }
-      })()
-    })(evento)
+      }
+
+      if (!conContrato) {
+        await terminarAlta(`Propiedad «${creada.nombre}» registrada.`)
+        return
+      }
+
+      // 3. Contrato vinculado a la propiedad recién creada.
+      const fallo = await enviarContrato(creada.id, datos.contrato!)
+      if (!fallo) {
+        await terminarAlta(propiedadCreada ? `Contrato de «${creada.nombre}» registrado.` : `Propiedad «${creada.nombre}» y su contrato registrados.`)
+        return
+      }
+      setPropiedadCreada(creada)
+      setErrorFormulario(
+        propiedadCreada
+          ? `El contrato no se pudo guardar: ${fallo}`
+          : `La propiedad «${creada.nombre}» quedó registrada, pero el contrato no: ${fallo} Corrige el contrato y pulsa «Guardar contrato»; no se creará otra propiedad.`,
+      )
+      enfocarPrimerError()
+    } finally {
+      setGuardandoAlta(false)
+    }
   }
 
   // ---------- Edición ----------
@@ -442,7 +547,7 @@ export function Propiedades() {
       </div>
 
       {consulta.cargandoInicial ? (
-        <EsqueletoTabla columnas={5} />
+        <EsqueletoTabla columnas={sesionEsPropietario ? 5 : 6} />
       ) : consulta.error && !consulta.datos ? (
         <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />
       ) : (
@@ -479,6 +584,11 @@ export function Propiedades() {
                 <thead>
                   <tr>
                     <th scope="col">Nombre</th>
+                    {!sesionEsPropietario && (
+                      <th scope="col" className="col-secundaria">
+                        Propietario
+                      </th>
+                    )}
                     <th scope="col" className="col-secundaria">
                       Ubicación
                     </th>
@@ -501,7 +611,19 @@ export function Propiedades() {
                       <td>
                         <strong className="celda-principal">{propiedad.nombre}</strong>
                         <span className="celda-detalle-movil">{propiedad.ubicacion}</span>
+                        {/* Quién administra cada inmueble (contrato de administración vigente). */}
+                        {propiedad.administrador_nombre && (
+                          <span className="celda-detalle">
+                            Administra:{' '}
+                            {propiedad.administrador_es_propietario
+                              ? sesionEsPropietario
+                                ? 'tú (propietario)'
+                                : `${propiedad.administrador_nombre} (propietario)`
+                              : propiedad.administrador_nombre}
+                          </span>
+                        )}
                       </td>
+                      {!sesionEsPropietario && <td className="col-secundaria">{propiedad.propietario_nombre}</td>}
                       <td className="col-secundaria">{propiedad.ubicacion}</td>
                       <td className="col-secundaria">{etiquetaCatalogo(catalogos?.clasificacion, propiedad.clasificacion)}</td>
                       <td className="col-secundaria cifra">{Number(propiedad.metros_cuadrados).toLocaleString('es-EC')}</td>
@@ -567,15 +689,48 @@ export function Propiedades() {
           titulo="Nueva propiedad"
           onCerrar={cerrarAlta}
           bloqueado={guardandoAlta}
-          ancho={agregarContrato ? 'amplio' : 'normal'}
+          ancho={conContrato ? 'amplio' : 'normal'}
         >
-          <form onSubmit={enviarAlta} noValidate>
+          <form onSubmit={enviarAlta} noValidate ref={formularioAltaRef}>
             {/* Tras guardar la propiedad (y fallar el contrato) sus datos quedan fijos. */}
             <fieldset className="fieldset-plano" disabled={!!propiedadCreada}>
               {propiedadCreada && (
                 <p className="alerta alerta--exito" role="status">
                   Propiedad «{propiedadCreada.nombre}» registrada. Falta guardar su contrato.
                 </p>
+              )}
+              {sesionEsPropietario ? (
+                <div className="campo">
+                  <label htmlFor="propietario">Propietario</label>
+                  <input id="propietario" className="campo-solo-lectura" readOnly value={sesion?.nombre ?? ''} aria-describedby="propietario-ayuda" />
+                  <p className="campo-ayuda" id="propietario-ayuda">
+                    Las propiedades que registras quedan a tu nombre.
+                  </p>
+                </div>
+              ) : (
+                <div className="campo">
+                  <label htmlFor="propietario_id">Propietario *</label>
+                  <select {...propsCampo('propietario_id', errors.propietario_id)} {...register('propietario_id')}>
+                    <option value="">{propietarios === null && !errorPropietarios ? 'Cargando…' : 'Selecciona a quién pertenece…'}</option>
+                    {propietarios?.map((propietario) => (
+                      <option key={propietario.id} value={propietario.id}>
+                        {propietario.nombre}
+                      </option>
+                    ))}
+                  </select>
+                  {propietarios?.length === 0 && (
+                    <p className="campo-ayuda">No hay propietarios activos. Créalo primero en «Usuarios y roles».</p>
+                  )}
+                  <ErrorCampo id="propietario_id" error={errors.propietario_id} />
+                  {errorPropietarios && (
+                    <p className="campo-error">
+                      {errorPropietarios}{' '}
+                      <button type="button" className="boton-enlace" onClick={() => void cargarPropietarios()}>
+                        Reintentar
+                      </button>
+                    </p>
+                  )}
+                </div>
               )}
               <div className="campo">
                 <label htmlFor="nombre">Nombre *</label>
@@ -619,15 +774,22 @@ export function Propiedades() {
               <div className="rejilla-formulario">
                 <div className="campo">
                   <label htmlFor="estado">Estado *</label>
-                  <select id="estado" {...register('estado')}>
+                  <select id="estado" aria-describedby={estadoSeleccionado === 'libre' && puedeRegistrarContratos ? 'estado-ayuda' : undefined} {...register('estado')}>
                     <option value="libre">Libre</option>
                     <option value="rentada">Rentada</option>
                     <option value="mantenimiento">Mantenimiento</option>
                   </select>
+                  {estadoSeleccionado === 'libre' && puedeRegistrarContratos && (
+                    <p className="campo-ayuda" id="estado-ayuda">
+                      Una propiedad libre se guarda sin contrato.
+                      {agregarContrato ? ' Lo que escribiste del contrato se conserva si cambias a otro estado.' : ''}
+                    </p>
+                  )}
                 </div>
                 {estadoSeleccionado === 'rentada' && (
                   <div className="campo">
                     <label htmlFor="tipo_renta">Tipo de renta *</label>
+                    {/* Incluye Anticresis: la anticresis se registra aquí, no como tipo de contrato. */}
                     <select {...propsCampo('tipo_renta', errors.tipo_renta)} {...register('tipo_renta')}>
                       <option value="">Selecciona…</option>
                       {catalogos?.tipoRenta.map((opcion) => (
@@ -642,8 +804,8 @@ export function Propiedades() {
               </div>
             </fieldset>
 
-            {/* Opción al final del formulario: despliega debajo los campos del contrato. */}
-            {puedeRegistrarContratos && (
+            {/* Opción al final del formulario: despliega debajo los campos del contrato (no aplica a «Libre»). */}
+            {contratoAplicable && (
               <label className={`opcion-contrato${agregarContrato ? ' opcion-contrato--activa' : ''}`} htmlFor="agregar-contrato">
                 <input
                   id="agregar-contrato"
@@ -661,19 +823,20 @@ export function Propiedades() {
               </label>
             )}
 
-            {agregarContrato && (
+            {conContrato && (
               <fieldset className="seccion-contrato" id="seccion-contrato" ref={seccionContratoRef}>
                 <legend>Nuevo contrato</legend>
-                {estadoSeleccionado !== 'rentada' && tipoContrato !== 'administracion' && !propiedadCreada && (
+                {estadoSeleccionado !== 'rentada' && !propiedadCreada && (
                   <p className="campo-ayuda seccion-contrato__nota">
-                    Si la propiedad ya está arrendada, cambia su estado a «Rentada» arriba.
+                    Si la propiedad ya está arrendada, cambia su estado a «Rentada» arriba y elige el tipo de renta.
                   </p>
                 )}
                 <CamposContrato
-                  register={registrarContrato}
-                  errors={errorsContrato}
-                  tipo={tipoContrato}
+                  form={formContrato}
                   catalogos={catalogos}
+                  tipoRenta={rentaEfectiva}
+                  propietarioId={sesionEsPropietario ? null : propietarioSeleccionado || null}
+                  sesionEsPropietario={sesionEsPropietario}
                   prefijo="ctr-"
                   archivo={archivoContrato}
                   errorArchivo={errorArchivoContrato}
@@ -700,7 +863,7 @@ export function Propiedades() {
                   ? 'Guardando…'
                   : propiedadCreada
                     ? 'Guardar contrato'
-                    : agregarContrato
+                    : conContrato
                       ? 'Guardar propiedad y contrato'
                       : 'Guardar propiedad'}
               </button>

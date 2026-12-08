@@ -16,14 +16,18 @@ import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
+import { useAuth } from '../context/AuthContext'
 import { esquemaContrato, formDataContrato, VALORES_INICIALES_CONTRATO } from '../lib/contrato'
-import { diasHasta, fecha, mensajeError, porcentaje, textoDiasRestantes } from '../lib/formato'
+import { camposError, diasHasta, fecha, mensajeError, porcentaje, textoDiasRestantes } from '../lib/formato'
 
 interface Contrato {
   id: string
   propiedad_id: string
   propiedad_nombre: string
   inquilino_nombre: string | null
+  // Persona a cargo en los contratos de administración.
+  administrador_nombre: string | null
+  administrador_es_propietario: boolean | null
   tipo: 'arrendamiento' | 'administracion' | 'anticresis'
   fecha_vencimiento: string
   garantia: string
@@ -99,14 +103,21 @@ export function Contratos() {
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
 
+  const { sesion } = useAuth()
+  const sesionEsPropietario = sesion?.rol === 'propietario'
+  const formContrato = useForm<FormularioContratoEntrada, unknown, FormularioContrato>({
+    resolver: zodResolver(esquemaContrato),
+    mode: 'onTouched',
+  })
   const {
     register,
     handleSubmit,
     reset,
     watch,
+    setError,
     formState: { errors, isSubmitting },
-  } = useForm<FormularioContratoEntrada, unknown, FormularioContrato>({ resolver: zodResolver(esquemaContrato) })
-  const tipoSeleccionado = watch('tipo')
+  } = formContrato
+  const propiedadSeleccionada = opcionesPropiedades.datos?.find((p) => p.id === watch('propiedad_id')) ?? null
 
   function abrirAlta() {
     setErrorFormulario(null)
@@ -134,7 +145,15 @@ export function Contratos() {
       await consulta.recargar()
     } catch (error) {
       const mensaje = mensajeError(error, 'No se pudo guardar el contrato.')
-      if (/pdf/i.test(mensaje)) setErrorArchivo(mensaje)
+      // Los errores por campo quedan junto a su campo; el resto del formulario (y el PDF) se conserva.
+      const porCampo = Object.entries(camposError(error))
+      for (const [campo, texto] of porCampo) {
+        if (campo === 'pdf') setErrorArchivo(texto)
+        else if (campo === 'propiedad_id' || campo in VALORES_INICIALES_CONTRATO) {
+          setError(campo as keyof FormularioContratoEntrada, { type: 'server', message: texto }, { shouldFocus: true })
+        }
+      }
+      if (!porCampo.length && /pdf/i.test(mensaje)) setErrorArchivo(mensaje)
       else setErrorFormulario(mensaje)
     }
   }
@@ -267,7 +286,7 @@ export function Contratos() {
                     Tipo
                   </th>
                   <th scope="col" className="col-secundaria">
-                    Inquilino
+                    Inquilino / a cargo
                   </th>
                   <th scope="col">Vencimiento</th>
                   <th scope="col" className="col-secundaria cifra">
@@ -299,7 +318,13 @@ export function Contratos() {
                         <span className="celda-detalle-movil">{etiquetaCatalogo(catalogos?.tipoContrato, contrato.tipo)}</span>
                       </td>
                       <td className="col-secundaria">{etiquetaCatalogo(catalogos?.tipoContrato, contrato.tipo)}</td>
-                      <td className="col-secundaria">{contrato.inquilino_nombre ?? '—'}</td>
+                      <td className="col-secundaria">
+                        {contrato.tipo === 'administracion'
+                          ? contrato.administrador_nombre
+                            ? `Administra: ${contrato.administrador_nombre}${contrato.administrador_es_propietario ? ' (propietario)' : ''}`
+                            : 'Administrador sin registrar'
+                          : (contrato.inquilino_nombre ?? '—')}
+                      </td>
                       <td>
                         {fecha(contrato.fecha_vencimiento)}
                         {enAviso && contrato.estado !== 'terminado' && (
@@ -307,7 +332,8 @@ export function Contratos() {
                         )}
                       </td>
                       <td className="col-secundaria cifra">
-                        {contrato.porcentaje_comision ? porcentaje(contrato.porcentaje_comision) : '—'}
+                        {/* 0 % es un valor válido: solo null significa «sin porcentaje». */}
+                        {contrato.porcentaje_comision != null ? porcentaje(contrato.porcentaje_comision) : '—'}
                       </td>
                       <td>
                         <span className={`etiqueta ${ETIQUETA_ESTADO[contrato.estado].clase}`}>{ETIQUETA_ESTADO[contrato.estado].texto}</span>
@@ -373,21 +399,25 @@ export function Contratos() {
                 <label htmlFor="propiedad_id">Propiedad *</label>
                 <select {...propsCampo('propiedad_id', errors.propiedad_id)} {...register('propiedad_id')}>
                   <option value="">{opcionesPropiedades.cargandoInicial ? 'Cargando…' : 'Selecciona…'}</option>
+                  {/* Las propiedades libres no admiten contrato: se muestran, pero no se pueden elegir. */}
                   {opcionesPropiedades.datos?.map((propiedad) => (
-                    <option key={propiedad.id} value={propiedad.id}>
+                    <option key={propiedad.id} value={propiedad.id} disabled={propiedad.estado === 'libre'}>
                       {propiedad.nombre}
+                      {propiedad.estado === 'libre' ? ' (libre: sin contrato)' : ''}
                     </option>
                   ))}
                 </select>
                 <ErrorCampo id="propiedad_id" error={errors.propiedad_id ?? opcionesPropiedades.error} />
               </div>
-
             </div>
 
             <CamposContrato
-              register={register}
-              errors={errors}
-              tipo={tipoSeleccionado}
+              form={formContrato}
+              tipoRenta={propiedadSeleccionada?.tipo_renta}
+              propietarioId={propiedadSeleccionada?.propietario_id ?? null}
+              // Sin propiedad elegida, el selector de administrador espera a conocer al dueño.
+              sesionEsPropietario={sesionEsPropietario && !!propiedadSeleccionada}
+              avisoSinPropietario="Elige primero la propiedad del contrato."
               catalogos={catalogos}
               archivo={archivo}
               errorArchivo={errorArchivo}

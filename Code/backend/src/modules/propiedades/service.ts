@@ -1,4 +1,6 @@
 import { pool, withTransaction } from '../../db.js'
+import type { UsuarioJwt } from '../../middlewares/auth.js'
+import { asegurarAccesoPropiedad, filtrarPorPropietario, propietarioDeSesion } from '../../utils/alcance.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type {
   CambiarModalidadInput,
@@ -7,49 +9,107 @@ import type {
   FiltrosPropiedadInput,
 } from './schemas.js'
 
-async function obtenerPropietarioUnico() {
-  // RN-23: existe un único propietario en el sistema.
+// Propiedad + su dueño + quién la administra hoy (contrato de administración no terminado ni vencido).
+const SELECT_PROPIEDAD = `
+  SELECT p.*, u.nombre AS propietario_nombre,
+         adm.administrador_nombre, adm.administrador_es_propietario
+  FROM propiedad p
+  JOIN usuario u ON u.id = p.propietario_id
+  LEFT JOIN LATERAL (
+    SELECT COALESCE(ua.nombre, a.nombre) AS administrador_nombre,
+           (a.usuario_id IS NOT NULL)    AS administrador_es_propietario
+    FROM contrato c
+    JOIN administrador_propiedad a ON a.id = c.administrador_propiedad_id
+    LEFT JOIN usuario ua ON ua.id = a.usuario_id
+    WHERE c.propiedad_id = p.id
+      AND c.tipo = 'administracion'
+      AND c.estado <> 'terminado'
+      AND c.fecha_vencimiento >= CURRENT_DATE
+    ORDER BY c.fecha_inicio DESC
+    LIMIT 1
+  ) adm ON TRUE`
+
+// Varios propietarios: el propietario registra a su nombre; el administrador del sistema elige el dueño.
+async function resolverPropietario(datos: CrearPropiedadInput, usuario: UsuarioJwt) {
+  const propio = propietarioDeSesion(usuario)
+  if (propio) {
+    if (datos.propietario_id && datos.propietario_id !== propio) {
+      throw new ErrorHttp(403, 'propietario_ajeno', 'Solo puedes registrar propiedades a tu nombre', {
+        propietario_id: 'Solo puedes registrar propiedades a tu nombre',
+      })
+    }
+    return propio
+  }
+
+  if (!datos.propietario_id) {
+    throw new ErrorHttp(400, 'datos_invalidos', 'Indica a qué propietario pertenece el inmueble', {
+      propietario_id: 'Selecciona a qué propietario pertenece el inmueble',
+    })
+  }
   const { rows } = await pool.query(
-    `SELECT id FROM usuario WHERE rol = 'propietario' AND activo = TRUE ORDER BY creado_en ASC LIMIT 1`,
+    `SELECT id FROM usuario WHERE id = $1 AND rol = 'propietario' AND activo = TRUE`,
+    [datos.propietario_id],
   )
-  if (!rows[0]) throw new ErrorHttp(422, 'sin_propietario', 'No existe un propietario activo en el sistema')
+  if (!rows[0]) {
+    throw new ErrorHttp(422, 'propietario_invalido', 'El propietario elegido no existe o está inactivo', {
+      propietario_id: 'El propietario elegido no existe o está inactivo. Elige otro de la lista.',
+    })
+  }
   return rows[0].id as string
 }
 
-export async function listarPropiedades(filtros: FiltrosPropiedadInput) {
-  const condiciones: string[] = []
-  const valores: unknown[] = []
-  let i = 1
-
-  if (filtros.tipo_renta) {
-    condiciones.push(`tipo_renta = $${i++}`)
-    valores.push(filtros.tipo_renta)
-  }
-  if (filtros.estado) {
-    condiciones.push(`estado = $${i++}`)
-    valores.push(filtros.estado)
-  }
-
-  const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
-  const { rows } = await pool.query(`SELECT * FROM propiedad ${where} ORDER BY creado_en DESC`, valores)
-  return rows
-}
-
-// Solo id y nombre: lo que necesitan los selectores de movimientos, reportes, cierre e informes
-// para roles que operan sobre las propiedades sin administrarlas (p. ej. asistente).
-export async function listarOpcionesPropiedades() {
-  const { rows } = await pool.query('SELECT id, nombre FROM propiedad ORDER BY nombre ASC')
+export async function listarPropietarios(usuario: UsuarioJwt) {
+  const propio = propietarioDeSesion(usuario)
+  const { rows } = await pool.query(
+    `SELECT id, nombre FROM usuario
+     WHERE rol = 'propietario' AND activo = TRUE ${propio ? 'AND id = $1' : ''}
+     ORDER BY nombre ASC`,
+    propio ? [propio] : [],
+  )
   return rows as { id: string; nombre: string }[]
 }
 
-export async function obtenerPropiedad(id: string) {
-  const { rows } = await pool.query('SELECT * FROM propiedad WHERE id = $1', [id])
-  if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Propiedad no encontrada')
+export async function listarPropiedades(filtros: FiltrosPropiedadInput, usuario: UsuarioJwt) {
+  const condiciones: string[] = []
+  const valores: unknown[] = []
+
+  if (filtros.tipo_renta) {
+    valores.push(filtros.tipo_renta)
+    condiciones.push(`p.tipo_renta = $${valores.length}`)
+  }
+  if (filtros.estado) {
+    valores.push(filtros.estado)
+    condiciones.push(`p.estado = $${valores.length}`)
+  }
+  filtrarPorPropietario(usuario, 'p.id', condiciones, valores)
+
+  const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
+  const { rows } = await pool.query(`${SELECT_PROPIEDAD} ${where} ORDER BY p.creado_en DESC`, valores)
+  return rows
+}
+
+// Lo que necesitan los selectores de los demás módulos (también para roles que no administran
+// propiedades, p. ej. asistente). Estado, renta y dueño sirven para validar el contrato en el cliente.
+export async function listarOpcionesPropiedades(usuario: UsuarioJwt) {
+  const condiciones: string[] = []
+  const valores: unknown[] = []
+  filtrarPorPropietario(usuario, 'p.id', condiciones, valores)
+  const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
+  const { rows } = await pool.query(
+    `SELECT p.id, p.nombre, p.estado, p.tipo_renta, p.propietario_id FROM propiedad p ${where} ORDER BY p.nombre ASC`,
+    valores,
+  )
+  return rows as { id: string; nombre: string; estado: string; tipo_renta: string | null; propietario_id: string }[]
+}
+
+export async function obtenerPropiedad(id: string, usuario: UsuarioJwt) {
+  await asegurarAccesoPropiedad(usuario, id)
+  const { rows } = await pool.query(`${SELECT_PROPIEDAD} WHERE p.id = $1`, [id])
   return rows[0]
 }
 
-export async function crearPropiedad(datos: CrearPropiedadInput) {
-  const propietarioId = await obtenerPropietarioUnico()
+export async function crearPropiedad(datos: CrearPropiedadInput, usuario: UsuarioJwt) {
+  const propietarioId = await resolverPropietario(datos, usuario)
 
   return withTransaction(async (cliente) => {
     const { rows } = await cliente.query(
@@ -81,7 +141,9 @@ export async function crearPropiedad(datos: CrearPropiedadInput) {
   })
 }
 
-export async function editarPropiedad(id: string, datos: EditarPropiedadInput) {
+export async function editarPropiedad(id: string, datos: EditarPropiedadInput, usuario: UsuarioJwt) {
+  await asegurarAccesoPropiedad(usuario, id)
+
   const sets: string[] = []
   const valores: unknown[] = []
   let i = 1
@@ -97,7 +159,8 @@ export async function editarPropiedad(id: string, datos: EditarPropiedadInput) {
   return rows[0]
 }
 
-export async function obtenerHistorialModalidad(propiedadId: string) {
+export async function obtenerHistorialModalidad(propiedadId: string, usuario: UsuarioJwt) {
+  await asegurarAccesoPropiedad(usuario, propiedadId)
   const { rows } = await pool.query(
     `SELECT * FROM historial_modalidad WHERE propiedad_id = $1 ORDER BY desde DESC`,
     [propiedadId],
@@ -105,7 +168,9 @@ export async function obtenerHistorialModalidad(propiedadId: string) {
   return rows
 }
 
-export async function cambiarModalidad(propiedadId: string, datos: CambiarModalidadInput) {
+export async function cambiarModalidad(propiedadId: string, datos: CambiarModalidadInput, usuario: UsuarioJwt) {
+  await asegurarAccesoPropiedad(usuario, propiedadId)
+
   return withTransaction(async (cliente) => {
     const { rows: propiedadRows } = await cliente.query('SELECT id FROM propiedad WHERE id = $1 FOR UPDATE', [
       propiedadId,

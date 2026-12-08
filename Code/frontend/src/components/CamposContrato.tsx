@@ -1,65 +1,140 @@
-import type { FieldErrors, FieldValues, Path, UseFormRegister } from 'react-hook-form'
-import type { Catalogos } from '../hooks/useCatalogos'
-import type { DatosContratoEntrada } from '../lib/contrato'
+import { useEffect, useRef } from 'react'
+import { useController, useWatch, type FieldValues, type Path, type PathValue, type UseFormReturn } from 'react-hook-form'
+import { etiquetaCatalogo, type Catalogos } from '../hooks/useCatalogos'
+import { motivoTipoIncompatible, PORCENTAJES_COMISION, reglasTipoContrato, type DatosContratoEntrada } from '../lib/contrato'
 import { porcentaje } from '../lib/formato'
 import { CampoPdf } from './CampoPdf'
 import { ErrorCampo, propsCampo } from './ErrorCampo'
+import { SelectorAdministrador } from './SelectorAdministrador'
 
 interface CamposContratoProps<T extends FieldValues> {
-  register: UseFormRegister<T>
-  errors: FieldErrors<T>
-  tipo: string | undefined
+  form: UseFormReturn<T>
   catalogos: Catalogos | null
+  /** Tipo de renta de la propiedad: define qué tipos de contrato se pueden elegir. */
+  tipoRenta: string | null | undefined
+  /** Dueño del inmueble (para «Administrador a cargo»). */
+  propietarioId: string | null
+  sesionEsPropietario: boolean
   // Prefijo de los id: evita choques cuando el formulario convive con otro (p. ej. el de la propiedad).
   prefijo?: string
   archivo: File | null
   errorArchivo: string | null
   onArchivo: (archivo: File | null, error: string | null) => void
   deshabilitado?: boolean
+  avisoSinPropietario?: string
 }
+
+type CampoContrato = keyof DatosContratoEntrada
+const FECHAS: CampoContrato[] = ['fecha_firma', 'fecha_inicio', 'fecha_vencimiento']
 
 /** Campos de un contrato (sin la propiedad), compartidos por «Nuevo contrato» y «Nueva propiedad». */
 export function CamposContrato<T extends FieldValues>({
-  register,
-  errors,
-  tipo,
+  form,
   catalogos,
+  tipoRenta,
+  propietarioId,
+  sesionEsPropietario,
   prefijo = '',
   archivo,
   errorArchivo,
   onArchivo,
   deshabilitado,
+  avisoSinPropietario,
 }: CamposContratoProps<T>) {
-  const campo = (nombre: keyof DatosContratoEntrada) => register(nombre as Path<T>, { disabled: deshabilitado })
-  const error = (nombre: keyof DatosContratoEntrada) => (errors as Record<string, { message?: string } | undefined>)[nombre]
-  const id = (nombre: string) => `${prefijo}${nombre}`
+  const { register, setValue, getValues, setError, trigger, getFieldState, control, formState } = form
+  const nombre = (campo: CampoContrato) => campo as Path<T>
+  const campo = (c: CampoContrato, opciones?: { onChange?: () => void }) =>
+    register(nombre(c), { disabled: deshabilitado, ...(opciones?.onChange && { onChange: opciones.onChange }) })
+  const error = (c: CampoContrato) => (formState.errors as Record<string, { message?: string } | undefined>)[c]
+  const id = (c: string) => `${prefijo}${c}`
+
+  const tipo = useWatch({ control, name: nombre('tipo') }) as string | undefined
+  const reglas = reglasTipoContrato(tipoRenta)
+  const opcionesTipo = catalogos?.tipoContrato.filter((opcion) => reglas.permitidos.includes(opcion.codigo as never)) ?? []
+
+  // Al cambiar el tipo de renta: fija Anticresis, o pide otro tipo si el elegido dejó de ser compatible.
+  // Los demás campos (fechas, comisión, inquilino, PDF…) se conservan.
+  const fijadoPorRenta = useRef(false)
+  useEffect(() => {
+    const actual = (getValues(nombre('tipo')) ?? '') as string
+    if (reglas.fijo) {
+      if (actual !== reglas.fijo) {
+        setValue(nombre('tipo'), reglas.fijo as PathValue<T, Path<T>>, { shouldValidate: true })
+        fijadoPorRenta.current = true
+      }
+      return
+    }
+    const motivo = fijadoPorRenta.current && actual === 'anticresis'
+      ? 'Con este tipo de renta elige el tipo de contrato.'
+      : motivoTipoIncompatible(actual, tipoRenta)
+    fijadoPorRenta.current = false
+    if (motivo) {
+      setValue(nombre('tipo'), '' as PathValue<T, Path<T>>)
+      setError(nombre('tipo'), { type: 'manual', message: motivo })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tipoRenta])
+
+  // Si cambia una fecha, se revalidan juntas las tres (firma ≤ inicio < vencimiento) de inmediato,
+  // sin marcar como error las que el usuario todavía no ha tocado.
+  function revalidarFechas() {
+    const nombres = FECHAS.filter(
+      (f) => !!getValues(nombre(f)) || getFieldState(nombre(f), formState).isTouched || formState.isSubmitted,
+    ).map(nombre)
+    if (nombres.length) void trigger(nombres)
+  }
+
+  const { field: campoAdministrador } = useController({ name: nombre('administrador_propiedad_id'), control, disabled: deshabilitado })
+
+  const esAdministracion = tipo === 'administracion'
 
   return (
     <>
       <div className="rejilla-formulario">
         <div className="campo">
           <label htmlFor={id('tipo')}>Tipo de contrato *</label>
-          <select id={id('tipo')} {...campo('tipo')}>
-            {catalogos?.tipoContrato.map((opcion) => (
-              <option key={opcion.codigo} value={opcion.codigo}>
-                {opcion.etiqueta}
-              </option>
-            ))}
-          </select>
+          {reglas.fijo ? (
+            <>
+              <input type="hidden" {...campo('tipo')} />
+              <input id={id('tipo')} className="campo-solo-lectura" readOnly value={etiquetaCatalogo(catalogos?.tipoContrato, reglas.fijo)} aria-describedby={id('tipo-ayuda')} />
+              <p className="campo-ayuda" id={id('tipo-ayuda')}>
+                Lo define el tipo de renta «Anticresis».
+              </p>
+            </>
+          ) : (
+            <>
+              <select {...propsCampo(id('tipo'), error('tipo'))} {...campo('tipo', { onChange: () => void trigger(nombre('tipo')) })}>
+                <option value="">Selecciona…</option>
+                {opcionesTipo.map((opcion) => (
+                  <option key={opcion.codigo} value={opcion.codigo}>
+                    {opcion.etiqueta}
+                  </option>
+                ))}
+              </select>
+              {tipoRenta === 'tradicional' && !error('tipo') && (
+                <p className="campo-ayuda">La renta tradicional no admite contratos de administración.</p>
+              )}
+              <ErrorCampo id={id('tipo')} error={error('tipo')} />
+            </>
+          )}
         </div>
         <div className="campo">
           <label htmlFor={id('fecha_firma')}>Fecha de firma *</label>
-          <input type="date" {...propsCampo(id('fecha_firma'), error('fecha_firma'))} {...campo('fecha_firma')} />
+          <input type="date" {...propsCampo(id('fecha_firma'), error('fecha_firma'))} {...campo('fecha_firma', { onChange: revalidarFechas })} />
           <ErrorCampo id={id('fecha_firma')} error={error('fecha_firma')} />
         </div>
         <div className="campo">
           <label htmlFor={id('fecha_inicio')}>Fecha de inicio *</label>
-          <input type="date" {...propsCampo(id('fecha_inicio'), error('fecha_inicio'))} {...campo('fecha_inicio')} />
+          <input type="date" {...propsCampo(id('fecha_inicio'), error('fecha_inicio'))} {...campo('fecha_inicio', { onChange: revalidarFechas })} />
           <ErrorCampo id={id('fecha_inicio')} error={error('fecha_inicio')} />
         </div>
         <div className="campo">
           <label htmlFor={id('fecha_vencimiento')}>Fecha de vencimiento *</label>
-          <input type="date" {...propsCampo(id('fecha_vencimiento'), error('fecha_vencimiento'))} {...campo('fecha_vencimiento')} />
+          <input
+            type="date"
+            {...propsCampo(id('fecha_vencimiento'), error('fecha_vencimiento'))}
+            {...campo('fecha_vencimiento', { onChange: revalidarFechas })}
+          />
           <ErrorCampo id={id('fecha_vencimiento')} error={error('fecha_vencimiento')} />
         </div>
         <div className="campo">
@@ -69,20 +144,31 @@ export function CamposContrato<T extends FieldValues>({
         </div>
         <div className="campo">
           <label htmlFor={id('dias_aviso')}>Días de aviso antes del vencimiento</label>
-          <input id={id('dias_aviso')} type="number" min="0" inputMode="numeric" aria-describedby={id('dias_aviso-ayuda')} {...campo('dias_aviso')} />
-          <p className="campo-ayuda" id={id('dias_aviso-ayuda')}>
+          <input
+            type="number"
+            min="0"
+            inputMode="numeric"
+            {...propsCampo(id('dias_aviso'), error('dias_aviso'))}
+            aria-describedby={`${id('dias_aviso')}-ayuda${error('dias_aviso') ? ` ${id('dias_aviso')}-error` : ''}`}
+            {...campo('dias_aviso')}
+          />
+          <p className="campo-ayuda" id={`${id('dias_aviso')}-ayuda`}>
             Sin este dato, el contrato no aparecerá en los avisos de vencimiento.
           </p>
+          <ErrorCampo id={id('dias_aviso')} error={error('dias_aviso')} />
         </div>
 
-        {tipo === 'administracion' ? (
+        {esAdministracion ? (
           <div className="campo">
             <label htmlFor={id('porcentaje_comision')}>Porcentaje de comisión *</label>
             <select {...propsCampo(id('porcentaje_comision'), error('porcentaje_comision'))} {...campo('porcentaje_comision')}>
               <option value="">Selecciona…</option>
-              <option value="20">{porcentaje(20)}</option>
-              <option value="25">{porcentaje(25)}</option>
-              <option value="30">{porcentaje(30)}</option>
+              {PORCENTAJES_COMISION.map((valor) => (
+                <option key={valor} value={valor}>
+                  {porcentaje(Number(valor))}
+                  {valor === '0' ? ' (sin comisión)' : ''}
+                </option>
+              ))}
             </select>
             <ErrorCampo id={id('porcentaje_comision')} error={error('porcentaje_comision')} />
           </div>
@@ -99,6 +185,26 @@ export function CamposContrato<T extends FieldValues>({
           </>
         )}
       </div>
+
+      {esAdministracion && (
+        <SelectorAdministrador
+          id={id('administrador_propiedad_id')}
+          propietarioId={propietarioId}
+          sesionEsPropietario={sesionEsPropietario}
+          valor={(campoAdministrador.value as string | undefined) ?? ''}
+          onCambio={(valor) => {
+            campoAdministrador.onChange(valor)
+            if (valor || getFieldState(nombre('administrador_propiedad_id'), formState).isTouched) {
+              void trigger(nombre('administrador_propiedad_id'))
+            }
+          }}
+          onBlur={campoAdministrador.onBlur}
+          inputRef={campoAdministrador.ref}
+          error={error('administrador_propiedad_id')?.message}
+          deshabilitado={deshabilitado}
+          avisoSinPropietario={avisoSinPropietario}
+        />
+      )}
 
       <CampoPdf etiqueta="Contrato firmado (PDF)" obligatorio archivo={archivo} error={errorArchivo} onCambio={onArchivo} />
     </>

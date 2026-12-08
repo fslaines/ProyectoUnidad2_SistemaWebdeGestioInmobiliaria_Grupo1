@@ -2020,3 +2020,93 @@ input.casilla:disabled {
     padding: 14px 16px 10px;
   }
 }
+
+/* ---------- «Administrador a cargo» (combobox con búsqueda) y registro en línea ---------- */
+
+.campo-solo-lectura,
+.campo-solo-lectura:focus {
+  background: var(--color-superficie-sutil);
+  color: var(--color-texto);
+  cursor: default;
+}
+
+.combobox {
+  position: relative;
+}
+
+.combobox input {
+  width: 100%;
+}
+
+.combobox__lista {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: 232px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: var(--radio-campo);
+  box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.35);
+}
+
+.combobox__opcion {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: calc(var(--radio-campo) - 2px);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.combobox__opcion--activa {
+  background: var(--color-info-fondo);
+  outline: 2px solid var(--color-primario);
+  outline-offset: -2px;
+}
+
+.combobox__opcion[aria-selected='true'] {
+  font-weight: 700;
+}
+
+.combobox__detalle {
+  color: var(--color-texto-suave);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.combobox__vacio {
+  padding: 10px;
+  color: var(--color-texto-suave);
+  font-size: 13.5px;
+}
+
+.selector-admin__registrar {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.registro-admin {
+  margin-top: 8px;
+  padding: 14px 14px 4px;
+  border: 1px dashed var(--color-borde-fuerte);
+  border-radius: var(--radio);
+  background: var(--color-superficie-sutil);
+}
+
+.registro-admin__titulo {
+  margin: 0 0 10px;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.registro-admin__acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}

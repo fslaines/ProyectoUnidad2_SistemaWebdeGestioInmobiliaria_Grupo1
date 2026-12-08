@@ -4,7 +4,7 @@ import { generarReporteCsv, generarReportePdf, obtenerReporteMensual } from './s
 
 export const mensual = envolverAsync(async (req, res) => {
   const filtros = filtrosReporteSchema.parse(req.query)
-  const { propiedades, consolidado } = await obtenerReporteMensual(filtros)
+  const { propiedades, consolidado } = await obtenerReporteMensual(filtros, req.usuario!)
 
   if (filtros.formato === 'pdf') {
     const pdf = await generarReportePdf(filtros.mes, propiedades, consolidado)

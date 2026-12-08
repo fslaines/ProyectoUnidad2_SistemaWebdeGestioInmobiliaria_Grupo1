@@ -1,35 +1,67 @@
 import { z } from 'zod'
+import { idSchema } from '../../utils/alcance.js'
 
 const fechaSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato AAAA-MM-DD')
 
-export const tipoContratoSchema = z.enum(['arrendamiento', 'administracion', 'anticresis'])
+// En multipart todo llega como texto: '' significa «sin dato» y no debe convertirse en 0.
+// Así, porcentaje_comision='0' es una comisión del 0 % y su ausencia (o '') es «sin seleccionar».
+function opcional<T extends z.ZodType>(esquema: T) {
+  return z.preprocess((valor) => (valor === '' || valor === null ? undefined : valor), esquema.optional())
+}
+
+export const PORCENTAJES_COMISION = [0, 20, 25, 30] as const
+
+export const tipoContratoSchema = z.enum(['arrendamiento', 'administracion', 'anticresis'], {
+  message: 'Elige un tipo de contrato válido',
+})
 
 export const crearContratoSchema = z
   .object({
-    propiedad_id: z.string().min(1, 'Selecciona una propiedad'),
+    propiedad_id: idSchema,
     tipo: tipoContratoSchema,
     fecha_firma: fechaSchema,
     fecha_inicio: fechaSchema,
     fecha_vencimiento: fechaSchema,
-    garantia: z.coerce.number().min(0).default(0),
-    porcentaje_comision: z.coerce.number().optional(),
-    dias_aviso: z.coerce.number().int().min(0).optional(),
-    inquilino_nombre: z.string().min(1).optional(),
+    garantia: z.coerce.number().min(0, 'La garantía no puede ser negativa').default(0),
+    porcentaje_comision: opcional(z.coerce.number({ message: 'El porcentaje debe ser un número' })),
+    dias_aviso: opcional(z.coerce.number().int().min(0, 'Los días de aviso no pueden ser negativos')),
+    administrador_propiedad_id: opcional(idSchema),
+    inquilino_nombre: opcional(z.string().min(1)),
     inquilino_cedula: z.string().optional(),
     inquilino_telefono: z.string().optional(),
     inquilino_email: z.string().email().optional().or(z.literal('')),
   })
-  .refine((datos) => (datos.tipo === 'administracion') === (datos.porcentaje_comision !== undefined), {
-    message: 'El porcentaje de comisión solo aplica al contrato de administración',
-    path: ['porcentaje_comision'],
-  })
-  .refine((datos) => datos.porcentaje_comision === undefined || [20, 25, 30].includes(datos.porcentaje_comision), {
-    message: 'El porcentaje debe ser 20, 25 o 30',
-    path: ['porcentaje_comision'],
+  .superRefine((datos, ctx) => {
+    const esAdministracion = datos.tipo === 'administracion'
+
+    if (esAdministracion && datos.porcentaje_comision === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['porcentaje_comision'], message: 'Selecciona el porcentaje de comisión (0 %, 20 %, 25 % o 30 %)' })
+    }
+    if (!esAdministracion && datos.porcentaje_comision !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['porcentaje_comision'], message: 'El porcentaje de comisión solo aplica al contrato de administración' })
+    }
+    if (datos.porcentaje_comision !== undefined && !(PORCENTAJES_COMISION as readonly number[]).includes(datos.porcentaje_comision)) {
+      ctx.addIssue({ code: 'custom', path: ['porcentaje_comision'], message: 'El porcentaje debe ser 0, 20, 25 o 30' })
+    }
+
+    if (esAdministracion && !datos.administrador_propiedad_id) {
+      ctx.addIssue({ code: 'custom', path: ['administrador_propiedad_id'], message: 'Elige quién administrará la propiedad' })
+    }
+    if (!esAdministracion && datos.administrador_propiedad_id) {
+      ctx.addIssue({ code: 'custom', path: ['administrador_propiedad_id'], message: 'El administrador a cargo solo aplica al contrato de administración' })
+    }
+
+    // Misma regla que el cliente (y compatible con ck_fechas_contrato).
+    if (datos.fecha_inicio < datos.fecha_firma) {
+      ctx.addIssue({ code: 'custom', path: ['fecha_inicio'], message: 'La fecha de inicio no puede ser anterior a la de firma' })
+    }
+    if (datos.fecha_vencimiento <= datos.fecha_inicio) {
+      ctx.addIssue({ code: 'custom', path: ['fecha_vencimiento'], message: 'La fecha de vencimiento debe ser posterior a la de inicio' })
+    }
   })
 
 export const filtrosContratoSchema = z.object({
-  propiedad_id: z.string().min(1).optional(),
+  propiedad_id: idSchema.optional(),
 })
 
 export type CrearContratoInput = z.infer<typeof crearContratoSchema>

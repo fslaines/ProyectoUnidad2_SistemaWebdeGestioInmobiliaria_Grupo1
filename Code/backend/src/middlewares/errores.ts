@@ -8,16 +8,28 @@ export const noEncontrado: RequestHandler = (req, res) => {
 
 export const manejadorErrores: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof ZodError) {
-    res.status(400).json({ error: 'datos_invalidos', mensaje: error.issues.map((i) => i.message).join('; ') })
+    // `campos` permite al cliente mostrar cada error junto a su campo (el primero por campo).
+    const campos: Record<string, string> = {}
+    for (const issue of error.issues) {
+      const clave = issue.path.join('.')
+      if (clave && !campos[clave]) campos[clave] = issue.message
+    }
+    res.status(400).json({ error: 'datos_invalidos', mensaje: error.issues.map((i) => i.message).join('; '), campos })
     return
   }
 
   if (error instanceof ErrorHttp) {
-    res.status(error.status).json({ error: error.codigo, mensaje: error.message })
+    res.status(error.status).json({ error: error.codigo, mensaje: error.message, ...(error.campos && { campos: error.campos }) })
     return
   }
 
   const errorPg = error as { code?: string; message?: string }
+
+  // Identificador con formato inválido (p. ej. un id que no es UUID en la URL).
+  if (errorPg?.code === '22P02') {
+    res.status(400).json({ error: 'datos_invalidos', mensaje: 'Algún identificador enviado no es válido' })
+    return
+  }
 
   if (errorPg?.code === 'P0001' && errorPg.message?.includes('mes está cerrado')) {
     res.status(409).json({ error: 'mes_cerrado', mensaje: errorPg.message })

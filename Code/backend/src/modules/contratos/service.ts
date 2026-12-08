@@ -1,6 +1,9 @@
 import { pool, withTransaction } from '../../db.js'
+import type { UsuarioJwt } from '../../middlewares/auth.js'
+import { asegurarAccesoPropiedad, asegurarAccesoRegistro, filtrarPorPropietario } from '../../utils/alcance.js'
 import { guardarPdf, rutaCompleta } from '../../utils/archivosPdf.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
+import { asegurarAdministradorDePropietario } from '../administradores/service.js'
 import type { CrearContratoInput, FiltrosContratoInput } from './schemas.js'
 
 // Estado calculado al consultar (plan, Fase 2): terminado si se marcó a mano,
@@ -11,43 +14,84 @@ function calcularEstado(fila: { estado: string; fecha_vencimiento: string }) {
   return fila.fecha_vencimiento < hoy ? ('vencido' as const) : ('vigente' as const)
 }
 
-export async function listarContratos(filtros: FiltrosContratoInput) {
+// Contrato con su propiedad, dueño, inquilino y (en administración) la persona a cargo.
+const SELECT_CONTRATO = `
+  SELECT c.*, i.nombre AS inquilino_nombre, p.nombre AS propiedad_nombre,
+         u.nombre AS propietario_nombre,
+         COALESCE(ua.nombre, a.nombre) AS administrador_nombre,
+         (a.usuario_id IS NOT NULL)    AS administrador_es_propietario
+  FROM contrato c
+  JOIN propiedad p ON p.id = c.propiedad_id
+  JOIN usuario u ON u.id = p.propietario_id
+  LEFT JOIN inquilino i ON i.id = c.inquilino_id
+  LEFT JOIN administrador_propiedad a ON a.id = c.administrador_propiedad_id
+  LEFT JOIN usuario ua ON ua.id = a.usuario_id`
+
+/**
+ * Reglas entre la propiedad y el tipo de contrato (se aplican al guardar, sin tocar contratos anteriores):
+ * - una propiedad Libre no lleva contrato;
+ * - la renta Tradicional no admite contrato de Administración;
+ * - la Anticresis se define con el tipo de renta: renta «anticresis» ⇔ contrato «anticresis».
+ */
+function validarCompatibilidad(propiedad: { estado: string; tipo_renta: string | null }, tipo: string) {
+  if (propiedad.estado === 'libre') {
+    throw new ErrorHttp(422, 'propiedad_libre', 'La propiedad está libre: cambia su estado a «Rentada» o «Mantenimiento» antes de registrar un contrato', {
+      propiedad_id: 'La propiedad está libre: cambia su estado antes de registrar un contrato.',
+    })
+  }
+  if (propiedad.tipo_renta === 'tradicional' && tipo === 'administracion') {
+    throw new ErrorHttp(422, 'tipo_incompatible', 'La renta tradicional no admite contratos de administración', {
+      tipo: 'La renta tradicional no admite contratos de administración. Elige «Arrendamiento».',
+    })
+  }
+  if (propiedad.tipo_renta === 'anticresis' && tipo !== 'anticresis') {
+    throw new ErrorHttp(422, 'tipo_incompatible', 'Una propiedad en anticresis solo admite el contrato de anticresis', {
+      tipo: 'Una propiedad en anticresis solo admite el contrato de anticresis.',
+    })
+  }
+  if (tipo === 'anticresis' && propiedad.tipo_renta !== 'anticresis') {
+    throw new ErrorHttp(422, 'tipo_incompatible', 'El contrato de anticresis requiere que el tipo de renta de la propiedad sea «Anticresis»', {
+      tipo: 'La anticresis se registra eligiendo «Anticresis» como tipo de renta de la propiedad.',
+    })
+  }
+}
+
+export async function listarContratos(filtros: FiltrosContratoInput, usuario: UsuarioJwt) {
   const condiciones: string[] = []
   const valores: unknown[] = []
-  let i = 1
 
   if (filtros.propiedad_id) {
-    condiciones.push(`c.propiedad_id = $${i++}`)
     valores.push(filtros.propiedad_id)
+    condiciones.push(`c.propiedad_id = $${valores.length}`)
   }
+  filtrarPorPropietario(usuario, 'c.propiedad_id', condiciones, valores)
   const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
 
-  const { rows } = await pool.query(
-    `SELECT c.*, i.nombre AS inquilino_nombre, p.nombre AS propiedad_nombre
-     FROM contrato c
-     JOIN propiedad p ON p.id = c.propiedad_id
-     LEFT JOIN inquilino i ON i.id = c.inquilino_id
-     ${where}
-     ORDER BY c.creado_en DESC`,
-    valores,
-  )
-
+  const { rows } = await pool.query(`${SELECT_CONTRATO} ${where} ORDER BY c.creado_en DESC`, valores)
   return rows.map((fila) => ({ ...fila, estado: calcularEstado(fila) }))
 }
 
-export async function obtenerContrato(id: string) {
-  const { rows } = await pool.query('SELECT * FROM contrato WHERE id = $1', [id])
+export async function obtenerContrato(id: string, usuario: UsuarioJwt) {
+  await asegurarAccesoRegistro(usuario, 'contrato', id)
+  const { rows } = await pool.query(`${SELECT_CONTRATO} WHERE c.id = $1`, [id])
   if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Contrato no encontrado')
   return { ...rows[0], estado: calcularEstado(rows[0]) }
 }
 
-export async function crearContrato(datos: CrearContratoInput, archivo: Buffer, usuarioId: string) {
+export async function crearContrato(datos: CrearContratoInput, archivo: Buffer, usuario: UsuarioJwt) {
+  // Todo lo que puede rechazarse se valida antes de escribir el PDF.
+  const propiedad = await asegurarAccesoPropiedad(usuario, datos.propiedad_id)
+  validarCompatibilidad(propiedad, datos.tipo)
+  if (datos.tipo === 'administracion' && datos.administrador_propiedad_id) {
+    await asegurarAdministradorDePropietario(datos.administrador_propiedad_id, propiedad.propietario_id)
+  }
+
   const rutaPdf = await guardarPdf(archivo)
 
   return withTransaction(async (cliente) => {
     let inquilinoId: string | null = null
 
-    if (datos.inquilino_nombre) {
+    if (datos.inquilino_nombre && datos.tipo !== 'administracion') {
       const { rows } = await cliente.query(
         `INSERT INTO inquilino (nombre, cedula, telefono, email) VALUES ($1, $2, $3, $4) RETURNING id`,
         [datos.inquilino_nombre, datos.inquilino_cedula ?? null, datos.inquilino_telefono ?? null, datos.inquilino_email || null],
@@ -57,8 +101,9 @@ export async function crearContrato(datos: CrearContratoInput, archivo: Buffer, 
 
     const { rows } = await cliente.query(
       `INSERT INTO contrato
-         (propiedad_id, inquilino_id, tipo, fecha_firma, fecha_inicio, fecha_vencimiento, garantia, porcentaje_comision, dias_aviso, ruta_pdf, subido_por)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         (propiedad_id, inquilino_id, tipo, fecha_firma, fecha_inicio, fecha_vencimiento, garantia,
+          porcentaje_comision, dias_aviso, ruta_pdf, subido_por, administrador_propiedad_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        RETURNING *`,
       [
         datos.propiedad_id,
@@ -68,10 +113,12 @@ export async function crearContrato(datos: CrearContratoInput, archivo: Buffer, 
         datos.fecha_inicio,
         datos.fecha_vencimiento,
         datos.garantia,
+        // 0 se guarda como 0; solo «sin dato» queda NULL.
         datos.porcentaje_comision ?? null,
         datos.dias_aviso ?? null,
         rutaPdf,
-        usuarioId,
+        usuario.id,
+        datos.administrador_propiedad_id ?? null,
       ],
     )
 
@@ -79,27 +126,36 @@ export async function crearContrato(datos: CrearContratoInput, archivo: Buffer, 
   })
 }
 
-export async function terminarContrato(id: string) {
+export async function terminarContrato(id: string, usuario: UsuarioJwt) {
+  await asegurarAccesoRegistro(usuario, 'contrato', id)
   const { rows } = await pool.query(`UPDATE contrato SET estado = 'terminado' WHERE id = $1 RETURNING *`, [id])
   if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Contrato no encontrado')
   return { ...rows[0], estado: 'terminado' as const }
 }
 
-export async function obtenerRutaPdfContrato(id: string) {
+export async function obtenerRutaPdfContrato(id: string, usuario: UsuarioJwt) {
+  await asegurarAccesoRegistro(usuario, 'contrato', id)
   const { rows } = await pool.query('SELECT ruta_pdf FROM contrato WHERE id = $1', [id])
   if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Contrato no encontrado')
   return rutaCompleta(rows[0].ruta_pdf)
 }
 
-export async function listarAlertasContratos() {
+export async function listarAlertasContratos(usuario: UsuarioJwt) {
+  const condiciones = [
+    `c.estado <> 'terminado'`,
+    'c.dias_aviso IS NOT NULL',
+    '(c.fecha_vencimiento - c.dias_aviso) <= CURRENT_DATE',
+  ]
+  const valores: unknown[] = []
+  filtrarPorPropietario(usuario, 'c.propiedad_id', condiciones, valores)
+
   const { rows } = await pool.query(
     `SELECT c.*, p.nombre AS propiedad_nombre
      FROM contrato c
      JOIN propiedad p ON p.id = c.propiedad_id
-     WHERE c.estado <> 'terminado'
-       AND c.dias_aviso IS NOT NULL
-       AND (c.fecha_vencimiento - c.dias_aviso) <= CURRENT_DATE
+     WHERE ${condiciones.join(' AND ')}
      ORDER BY c.fecha_vencimiento ASC`,
+    valores,
   )
   return rows.map((fila) => ({ ...fila, estado: calcularEstado(fila) }))
 }

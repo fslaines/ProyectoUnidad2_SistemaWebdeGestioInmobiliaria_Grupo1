@@ -1,5 +1,7 @@
 import PDFDocument from 'pdfkit'
 import { pool } from '../../db.js'
+import type { UsuarioJwt } from '../../middlewares/auth.js'
+import { filtrarPorPropietario } from '../../utils/alcance.js'
 import type { FiltrosReporteInput } from './schemas.js'
 
 export interface FilaReporte {
@@ -20,7 +22,7 @@ export interface Consolidado {
   utilidad_neta: number
 }
 
-export async function obtenerReporteMensual(filtros: FiltrosReporteInput) {
+export async function obtenerReporteMensual(filtros: FiltrosReporteInput, usuario: UsuarioJwt) {
   const condiciones = ['v.mes = $1']
   const valores: unknown[] = [`${filtros.mes}-01`]
   let i = 2
@@ -33,6 +35,7 @@ export async function obtenerReporteMensual(filtros: FiltrosReporteInput) {
     condiciones.push(`p.tipo_renta = $${i++}`)
     valores.push(filtros.tipo_renta)
   }
+  filtrarPorPropietario(usuario, 'v.propiedad_id', condiciones, valores)
 
   const { rows } = await pool.query<FilaReporte>(
     `SELECT v.propiedad_id, p.nombre AS propiedad_nombre, p.tipo_renta,

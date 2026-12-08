@@ -1,9 +1,11 @@
 import { pool, withTransaction } from '../../db.js'
+import type { UsuarioJwt } from '../../middlewares/auth.js'
+import { filtrarPorPropietario } from '../../utils/alcance.js'
 import { guardarPdf, rutaCompleta } from '../../utils/archivosPdf.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { CrearInformeInput, FiltrosInformeInput } from './schemas.js'
 
-export async function listarInformes(filtros: FiltrosInformeInput) {
+export async function listarInformes(filtros: FiltrosInformeInput, usuario: UsuarioJwt) {
   const condiciones: string[] = []
   const valores: unknown[] = []
   let i = 1
@@ -12,6 +14,7 @@ export async function listarInformes(filtros: FiltrosInformeInput) {
     condiciones.push(`i.propiedad_id = $${i++}`)
     valores.push(filtros.propiedad_id)
   }
+  filtrarPorPropietario(usuario, 'i.propiedad_id', condiciones, valores)
   const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
 
   const { rows } = await pool.query(

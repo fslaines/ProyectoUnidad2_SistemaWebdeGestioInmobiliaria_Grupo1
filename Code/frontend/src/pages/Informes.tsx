@@ -73,7 +73,7 @@ export function Informes() {
           .get<ContratoAdministracion[]>('/contratos', { params: { propiedad_id: propiedadId } })
           .then((r) => {
             const vigente = r.data.find((c) => c.tipo === 'administracion' && c.estado !== 'terminado')
-            return vigente?.porcentaje_comision ? Number(vigente.porcentaje_comision) : null
+            return vigente?.porcentaje_comision != null ? Number(vigente.porcentaje_comision) : null
           })
           .catch(() => undefined),
       ])

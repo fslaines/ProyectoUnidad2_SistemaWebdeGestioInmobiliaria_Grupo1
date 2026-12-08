@@ -103,6 +103,27 @@ CREATE TABLE historial_modalidad (
     CONSTRAINT ck_rango_historial CHECK (hasta IS NULL OR hasta >= desde)
 );
 
+-- Administrador de la propiedad (persona a cargo bajo un contrato de administración).
+-- No es usuario del sistema ni recibe permisos; la excepción es el propio dueño
+-- (usuario_id = propietario_id), que puede administrar sus inmuebles. Ver db/migraciones/001.
+CREATE TABLE administrador_propiedad (
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    propietario_id UUID NOT NULL REFERENCES usuario(id) ON DELETE RESTRICT,
+    usuario_id     UUID REFERENCES usuario(id) ON DELETE RESTRICT,
+    nombre         VARCHAR(120) NOT NULL,
+    cedula         VARCHAR(20),
+    telefono       VARCHAR(30),
+    email          VARCHAR(160),
+    registrado_por UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_administrador_usuario UNIQUE (propietario_id, usuario_id),
+    CONSTRAINT ck_administrador_usuario_es_propietario
+        CHECK (usuario_id IS NULL OR usuario_id = propietario_id)
+);
+
+CREATE UNIQUE INDEX uq_administrador_cedula
+    ON administrador_propiedad (propietario_id, cedula) WHERE cedula IS NOT NULL;
+
 -- 4. Inquilinos y contratos (RF-07..09, RF-29, RF-32, RN-06, RN-13, RN-14, RN-21)
 
 -- Arrendatario de renta tradicional o anticresis (ST-05); no es usuario del sistema
@@ -129,12 +150,15 @@ CREATE TABLE contrato (
     estado              estado_contrato NOT NULL DEFAULT 'vigente',
     ruta_pdf            VARCHAR(500) NOT NULL,
     subido_por          UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    -- Persona a cargo en los contratos de administración (la API lo exige en los nuevos)
+    administrador_propiedad_id UUID REFERENCES administrador_propiedad(id) ON DELETE RESTRICT,
     creado_en           TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT ck_fechas_contrato
         CHECK (fecha_inicio >= fecha_firma AND fecha_vencimiento >= fecha_inicio),
-    -- El porcentaje (20, 25 o 30 %) solo existe en el contrato de administración (RN-12)
+    -- El porcentaje (0, 20, 25 o 30 %) solo existe en el contrato de administración (RN-12);
+    -- 0 % es un valor elegido y NULL significa «sin porcentaje»
     CONSTRAINT ck_porcentaje_valido
-        CHECK (porcentaje_comision IS NULL OR porcentaje_comision IN (20, 25, 30)),
+        CHECK (porcentaje_comision IS NULL OR porcentaje_comision IN (0, 20, 25, 30)),
     CONSTRAINT ck_porcentaje_solo_administracion
         CHECK ((tipo = 'administracion') = (porcentaje_comision IS NOT NULL))
 );
@@ -160,7 +184,7 @@ CREATE TABLE informe_mensual (
     propiedad_id         UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
     mes                  DATE NOT NULL CHECK (EXTRACT(DAY FROM mes) = 1), -- siempre el día 1
     ingreso_bruto        NUMERIC(12,2) NOT NULL CHECK (ingreso_bruto >= 0),
-    porcentaje_aplicado  NUMERIC(5,2)  NOT NULL CHECK (porcentaje_aplicado IN (20, 25, 30)),
+    porcentaje_aplicado  NUMERIC(5,2)  NOT NULL,
     -- Comisión calculada por la base: ingreso bruto x porcentaje (RN-01, RF-17)
     comision             NUMERIC(12,2) GENERATED ALWAYS AS
                          (ROUND(ingreso_bruto * porcentaje_aplicado / 100, 2)) STORED,
@@ -168,7 +192,8 @@ CREATE TABLE informe_mensual (
     ruta_pdf             VARCHAR(500) NOT NULL,
     subido_por           UUID REFERENCES usuario(id) ON DELETE SET NULL,
     creado_en            TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (propiedad_id, mes)
+    UNIQUE (propiedad_id, mes),
+    CONSTRAINT ck_porcentaje_aplicado CHECK (porcentaje_aplicado IN (0, 20, 25, 30))
 );
 
 CREATE TABLE novedad_mensual (
@@ -226,6 +251,7 @@ CREATE INDEX ix_propiedad_propietario ON propiedad(propietario_id);
 CREATE INDEX ix_propiedad_administrador ON propiedad(administrador_id);
 CREATE INDEX ix_contrato_propiedad ON contrato(propiedad_id);
 CREATE INDEX ix_contrato_inquilino ON contrato(inquilino_id);
+CREATE INDEX ix_contrato_administrador ON contrato(administrador_propiedad_id);
 CREATE INDEX ix_contrato_vencimiento ON contrato(fecha_vencimiento) WHERE estado = 'vigente';
 CREATE INDEX ix_bien_propiedad ON bien_inventario(propiedad_id);
 CREATE INDEX ix_novedad_propiedad_mes ON novedad_mensual(propiedad_id, mes);

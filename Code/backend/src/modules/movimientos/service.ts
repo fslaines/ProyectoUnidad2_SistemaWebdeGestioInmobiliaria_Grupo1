@@ -1,8 +1,10 @@
 import { pool, withTransaction } from '../../db.js'
+import type { UsuarioJwt } from '../../middlewares/auth.js'
+import { filtrarPorPropietario } from '../../utils/alcance.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { CrearMovimientoInput, EditarMovimientoInput, FiltrosMovimientoInput } from './schemas.js'
 
-export async function listarMovimientos(filtros: FiltrosMovimientoInput) {
+export async function listarMovimientos(filtros: FiltrosMovimientoInput, usuario: UsuarioJwt) {
   const condiciones: string[] = []
   const valores: unknown[] = []
   let i = 1
@@ -15,6 +17,7 @@ export async function listarMovimientos(filtros: FiltrosMovimientoInput) {
     condiciones.push(`date_trunc('month', fecha)::date = $${i++}::date`)
     valores.push(`${filtros.mes}-01`)
   }
+  filtrarPorPropietario(usuario, 'propiedad_id', condiciones, valores)
 
   const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
   const { rows } = await pool.query(`SELECT * FROM movimiento ${where} ORDER BY fecha DESC`, valores)

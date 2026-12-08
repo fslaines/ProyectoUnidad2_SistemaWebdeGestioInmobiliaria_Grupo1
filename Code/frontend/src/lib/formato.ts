@@ -73,6 +73,12 @@ export function etiquetaCodigo(valor: string | null | undefined) {
   return texto.charAt(0).toUpperCase() + texto.slice(1)
 }
 
+// Errores por campo que devuelve la API (`campos`: nombre del campo → cómo corregirlo).
+export function camposError(error: unknown): Record<string, string> {
+  const respuesta = (error as { response?: { data?: { campos?: Record<string, string> } } }).response
+  return respuesta?.data?.campos ?? {}
+}
+
 export function mensajeError(error: unknown, porDefecto: string) {
   const respuesta = (error as { response?: { data?: { mensaje?: string } } }).response
   if (!respuesta) return 'No hay conexión con el servidor. Revisa tu red e inténtalo de nuevo.'

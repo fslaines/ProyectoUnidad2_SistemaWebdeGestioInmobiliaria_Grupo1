@@ -1,8 +1,10 @@
 import { pool, withTransaction } from '../../db.js'
+import type { UsuarioJwt } from '../../middlewares/auth.js'
+import { filtrarPorPropietario } from '../../utils/alcance.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { FiltrosCierreInput } from './schemas.js'
 
-export async function listarEstadoCierre(filtros: FiltrosCierreInput) {
+export async function listarEstadoCierre(filtros: FiltrosCierreInput, usuario: UsuarioJwt) {
   const mesFecha = `${filtros.mes}-01`
   const condiciones = ['1=1']
   const valores: unknown[] = [mesFecha]
@@ -12,6 +14,7 @@ export async function listarEstadoCierre(filtros: FiltrosCierreInput) {
     condiciones.push(`p.id = $${i++}`)
     valores.push(filtros.propiedad_id)
   }
+  filtrarPorPropietario(usuario, 'p.id', condiciones, valores)
 
   const { rows } = await pool.query(
     `SELECT p.id AS propiedad_id, p.nombre AS propiedad_nombre,

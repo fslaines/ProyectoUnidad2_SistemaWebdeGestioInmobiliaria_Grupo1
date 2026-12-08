@@ -57,6 +57,7 @@ export function CampoPdf({ etiqueta, archivo, error, onCambio, obligatorio }: Ca
           onClick={() => inputRef.current?.click()}
           aria-label={`${etiqueta}: ${archivo ? `reemplazar ${archivo.name}` : 'elegir archivo PDF'}`}
           aria-describedby={`${id}-ayuda${error ? ` ${id}-error` : ''}`}
+          aria-invalid={error ? true : undefined}
         >
           {archivo ? 'Reemplazar archivo' : 'Elegir PDF'}
         </button>
