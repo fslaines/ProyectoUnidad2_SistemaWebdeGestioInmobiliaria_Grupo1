@@ -11,7 +11,7 @@ export interface Catalogos {
   tipoRenta: OpcionCatalogo[]
   tipoContrato: OpcionCatalogo[]
   estadoBien: OpcionCatalogo[]
-  categoriaMovimiento: (OpcionCatalogo & { tipo: 'ingreso' | 'egreso' })[]
+  categoriaMovimiento: (OpcionCatalogo & { tipo: 'ingreso' | 'egreso'; es_alquiler?: boolean })[]
   tipoNovedad: OpcionCatalogo[]
 }
 

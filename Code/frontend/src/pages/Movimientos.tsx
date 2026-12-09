@@ -13,7 +13,7 @@ import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
-import { fecha, hoyIso, mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
+import { camposError, fecha, hoyIso, mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
 
 interface Movimiento {
   id: string
@@ -22,6 +22,8 @@ interface Movimiento {
   fecha: string
   valor: string
   descripcion: string | null
+  monto_recibido_administrador: string
+  contrato_id: string | null
 }
 
 interface Resumen {
@@ -30,13 +32,39 @@ interface Resumen {
   saldo: number
 }
 
-const esquemaMovimiento = z.object({
-  tipo: z.enum(['ingreso', 'egreso']),
-  categoria: z.string().min(1, 'Selecciona una categoría'),
-  fecha: z.string().min(1, 'La fecha es obligatoria'),
-  valor: z.coerce.number({ message: 'Ingresa un número' }).positive('El valor debe ser mayor a 0'),
-  descripcion: z.string().optional(),
-})
+const conCentavos = (valor: number) => Math.abs(Math.round(valor * 100) - valor * 100) < 1e-6
+
+const esquemaMovimiento = z
+  .object({
+    tipo: z.enum(['ingreso', 'egreso']),
+    categoria: z.string().min(1, 'Selecciona una categoría'),
+    fecha: z.string().min(1, 'La fecha es obligatoria'),
+    // Valor = cobro completo, aunque una parte la haya recibido directamente el administrador.
+    valor: z.coerce
+      .number({ message: 'Ingresa un número' })
+      .positive('El valor debe ser mayor a 0')
+      .refine(conCentavos, 'Usa como máximo 2 decimales (centavos)'),
+    descripcion: z.string().optional(),
+    deposito_directo: z.boolean().default(false),
+    monto_recibido_administrador: z.preprocess(
+      (v) => (v === '' || v == null ? undefined : v),
+      z.coerce.number({ message: 'Ingresa un número' }).optional(),
+    ),
+  })
+  .superRefine((datos, ctx) => {
+    if (!datos.deposito_directo) return
+    const monto = datos.monto_recibido_administrador
+    const path = ['monto_recibido_administrador']
+    if (monto === undefined || Number.isNaN(monto)) {
+      ctx.addIssue({ code: 'custom', path, message: 'Indica cuánto recibió el administrador' })
+    } else if (monto <= 0) {
+      ctx.addIssue({ code: 'custom', path, message: 'Debe ser mayor que 0' })
+    } else if (!conCentavos(monto)) {
+      ctx.addIssue({ code: 'custom', path, message: 'Usa como máximo 2 decimales (centavos)' })
+    } else if (Number.isFinite(datos.valor) && monto > datos.valor) {
+      ctx.addIssue({ code: 'custom', path, message: `No puede superar el total del cobro (${moneda(datos.valor)})` })
+    }
+  })
 
 type FormularioMovimiento = z.output<typeof esquemaMovimiento>
 type FormularioMovimientoEntrada = z.input<typeof esquemaMovimiento>
@@ -90,19 +118,47 @@ export function Movimientos() {
     handleSubmit,
     reset,
     watch,
+    setValue,
+    setError,
+    trigger,
+    getFieldState,
     formState: { errors, isSubmitting },
-  } = useForm<FormularioMovimientoEntrada, unknown, FormularioMovimiento>({ resolver: zodResolver(esquemaMovimiento) })
+  } = useForm<FormularioMovimientoEntrada, unknown, FormularioMovimiento>({
+    resolver: zodResolver(esquemaMovimiento),
+    mode: 'onTouched',
+  })
   const tipoSeleccionado = watch('tipo')
+  const categoriaSeleccionada = watch('categoria')
+  const depositoDirecto = !!watch('deposito_directo')
+
+  // Solo los cobros de alquiler (canon o reserva) admiten depósito directo al administrador.
+  const esCobroAlquiler =
+    tipoSeleccionado === 'ingreso' && !!catalogos?.categoriaMovimiento.find((c) => c.codigo === categoriaSeleccionada)?.es_alquiler
+
+  function cambiarDeposito(marcado: boolean) {
+    setValue('deposito_directo', marcado)
+    // Al desmarcar, el monto recibido por el administrador vuelve a 0 (no se envía).
+    if (!marcado) setValue('monto_recibido_administrador', undefined, { shouldValidate: false })
+  }
 
   function abrirAlta() {
     setMovimientoEdicion(null)
     setErrorFormulario(null)
     const hoy = hoyIso()
-    reset({ tipo: 'ingreso', categoria: '', fecha: hoy.startsWith(mes) ? hoy : `${mes}-01`, valor: undefined, descripcion: '' })
+    reset({
+      tipo: 'ingreso',
+      categoria: '',
+      fecha: hoy.startsWith(mes) ? hoy : `${mes}-01`,
+      valor: undefined,
+      descripcion: '',
+      deposito_directo: false,
+      monto_recibido_administrador: undefined,
+    })
     setModalAbierto(true)
   }
 
   function abrirEditar(movimiento: Movimiento) {
+    const recibido = Number(movimiento.monto_recibido_administrador ?? 0)
     setMovimientoEdicion(movimiento)
     setErrorFormulario(null)
     reset({
@@ -111,24 +167,56 @@ export function Movimientos() {
       fecha: movimiento.fecha.slice(0, 10),
       valor: Number(movimiento.valor),
       descripcion: movimiento.descripcion ?? '',
+      deposito_directo: recibido > 0,
+      monto_recibido_administrador: recibido > 0 ? recibido : undefined,
     })
     setModalAbierto(true)
   }
 
   async function guardarMovimiento(datos: FormularioMovimiento) {
     setErrorFormulario(null)
+    const deposito = esCobroAlquiler && datos.deposito_directo
+    const monto = deposito ? datos.monto_recibido_administrador : undefined
     try {
       if (movimientoEdicion) {
-        await api.put(`/movimientos/${movimientoEdicion.id}`, { valor: datos.valor })
-        confirmar(`Valor actualizado a ${moneda(datos.valor)}.`)
+        await api.put(`/movimientos/${movimientoEdicion.id}`, {
+          valor: datos.valor,
+          ...(esCobroAlquiler ? { deposito_directo: deposito, monto_recibido_administrador: monto } : {}),
+        })
+        confirmar(
+          deposito
+            ? `Cobro actualizado: ${moneda(datos.valor)}, de los que el administrador recibió ${moneda(monto)}.`
+            : `Valor actualizado a ${moneda(datos.valor)}.`,
+        )
       } else {
-        await api.post('/movimientos', { ...datos, propiedad_id: propiedadId })
-        confirmar(`${datos.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de ${moneda(datos.valor)} registrado en ${propiedadNombre}.`)
+        await api.post('/movimientos', {
+          tipo: datos.tipo,
+          categoria: datos.categoria,
+          fecha: datos.fecha,
+          valor: datos.valor,
+          descripcion: datos.descripcion,
+          propiedad_id: propiedadId,
+          deposito_directo: deposito,
+          monto_recibido_administrador: monto,
+        })
+        confirmar(
+          deposito
+            ? `Ingreso de ${moneda(datos.valor)} registrado en ${propiedadNombre}; el administrador recibió ${moneda(monto)} directamente.`
+            : `${datos.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de ${moneda(datos.valor)} registrado en ${propiedadNombre}.`,
+        )
       }
       setModalAbierto(false)
       await consulta.recargar()
     } catch (error) {
-      setErrorFormulario(mensajeError(error, 'No se pudo guardar el movimiento.'))
+      const campos = camposError(error)
+      let enCampo = false
+      for (const [campo, mensaje] of Object.entries(campos)) {
+        if (campo === 'valor' || campo === 'monto_recibido_administrador' || campo === 'categoria' || campo === 'fecha') {
+          setError(campo, { type: 'server', message: mensaje }, { shouldFocus: !enCampo })
+          enCampo = true
+        }
+      }
+      if (!enCampo) setErrorFormulario(mensajeError(error, 'No se pudo guardar el movimiento.'))
     }
   }
 
@@ -146,6 +234,10 @@ export function Movimientos() {
   }
 
   const periodo = nombreMes(mes)
+  const registroValor = register('valor', {
+    // Si el monto del administrador ya se validó, se revalida contra el nuevo total.
+    onChange: () => getFieldState('monto_recibido_administrador').isTouched && trigger('monto_recibido_administrador'),
+  })
 
   return (
     <div className="pagina">
@@ -246,31 +338,37 @@ export function Movimientos() {
                 </tr>
               </thead>
               <tbody>
-                {movimientos.map((movimiento) => (
-                  <tr key={movimiento.id}>
-                    <td>{fecha(movimiento.fecha)}</td>
-                    <td>
-                      {etiquetaCatalogo(catalogos?.categoriaMovimiento, movimiento.categoria)}
-                      <span className="celda-detalle">{movimiento.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'}</span>
-                    </td>
-                    <td className="col-secundaria">{movimiento.descripcion ?? '—'}</td>
-                    <td className={`cifra ${movimiento.tipo === 'ingreso' ? 'texto-exito' : 'texto-peligro'}`}>
-                      {movimiento.tipo === 'ingreso' ? '+' : '−'}
-                      {moneda(movimiento.valor)}
-                    </td>
-                    <td className="celda-acciones">
-                      <button
-                        type="button"
-                        className="boton-secundario boton-pequeno"
-                        onClick={() => abrirEditar(movimiento)}
-                        disabled={mesCerrado}
-                        title={mesCerrado ? 'El mes está cerrado' : undefined}
-                      >
-                        Editar<span className="sr-only"> movimiento del {fecha(movimiento.fecha)}</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {movimientos.map((movimiento) => {
+                  const recibido = Number(movimiento.monto_recibido_administrador ?? 0)
+                  return (
+                    <tr key={movimiento.id}>
+                      <td>{fecha(movimiento.fecha)}</td>
+                      <td>
+                        {etiquetaCatalogo(catalogos?.categoriaMovimiento, movimiento.categoria)}
+                        <span className="celda-detalle">{movimiento.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'}</span>
+                      </td>
+                      <td className="col-secundaria">{movimiento.descripcion ?? '—'}</td>
+                      <td className="cifra">
+                        <span className={movimiento.tipo === 'ingreso' ? 'texto-exito' : 'texto-peligro'}>
+                          {movimiento.tipo === 'ingreso' ? '+' : '−'}
+                          {moneda(movimiento.valor)}
+                        </span>
+                        {recibido > 0 && <span className="celda-detalle">Administrador recibió {moneda(recibido)}</span>}
+                      </td>
+                      <td className="celda-acciones">
+                        <button
+                          type="button"
+                          className="boton-secundario boton-pequeno"
+                          onClick={() => abrirEditar(movimiento)}
+                          disabled={mesCerrado}
+                          title={mesCerrado ? 'El mes está cerrado' : undefined}
+                        >
+                          Editar<span className="sr-only"> movimiento del {fecha(movimiento.fecha)}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </AreaTabla>
@@ -279,7 +377,7 @@ export function Movimientos() {
 
       {modalAbierto && (
         <Dialogo
-          titulo={movimientoEdicion ? 'Editar valor del movimiento' : 'Nuevo movimiento'}
+          titulo={movimientoEdicion ? 'Editar movimiento' : 'Nuevo movimiento'}
           descripcion={`${propiedadNombre} · ${periodo}`}
           onCerrar={() => setModalAbierto(false)}
           bloqueado={isSubmitting}
@@ -289,14 +387,14 @@ export function Movimientos() {
               <>
                 <div className="campo">
                   <label htmlFor="tipo">Tipo *</label>
-                  <select id="tipo" {...register('tipo')}>
+                  <select id="tipo" {...register('tipo', { onChange: () => cambiarDeposito(false) })}>
                     <option value="ingreso">Ingreso</option>
                     <option value="egreso">Egreso</option>
                   </select>
                 </div>
                 <div className="campo">
                   <label htmlFor="categoria">Categoría *</label>
-                  <select {...propsCampo('categoria', errors.categoria)} {...register('categoria')}>
+                  <select {...propsCampo('categoria', errors.categoria)} {...register('categoria', { onChange: () => cambiarDeposito(false) })}>
                     <option value="">Selecciona…</option>
                     {catalogos?.categoriaMovimiento
                       .filter((opcion) => opcion.tipo === tipoSeleccionado)
@@ -321,15 +419,52 @@ export function Movimientos() {
             )}
             {movimientoEdicion && (
               <p className="modal__cuerpo-texto">
-                {movimientoEdicion.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de {etiquetaCatalogo(catalogos?.categoriaMovimiento, movimientoEdicion.categoria).toLowerCase()} del{' '}
-                {fecha(movimientoEdicion.fecha)}. Valor actual: <strong className="cifra">{moneda(movimientoEdicion.valor)}</strong>.
+                {movimientoEdicion.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de{' '}
+                {etiquetaCatalogo(catalogos?.categoriaMovimiento, movimientoEdicion.categoria).toLowerCase()} del {fecha(movimientoEdicion.fecha)}.
+                Valor actual: <strong className="cifra">{moneda(movimientoEdicion.valor)}</strong>.
               </p>
             )}
-            <div className="campo">
-              <label htmlFor="valor">{movimientoEdicion ? 'Nuevo valor (USD) *' : 'Valor (USD) *'}</label>
-              <input type="number" step="0.01" min="0" inputMode="decimal" {...propsCampo('valor', errors.valor)} {...register('valor')} />
-              <ErrorCampo id="valor" error={errors.valor} />
+
+            <div className="campo-importe">
+              <div className="campo">
+                <label htmlFor="valor">{movimientoEdicion ? 'Valor (USD) *' : esCobroAlquiler ? 'Total del cobro (USD) *' : 'Valor (USD) *'}</label>
+                <input type="number" step="0.01" min="0" inputMode="decimal" {...propsCampo('valor', errors.valor)} {...registroValor} />
+                <ErrorCampo id="valor" error={errors.valor} />
+              </div>
+              {esCobroAlquiler && (
+                <div className="campo campo--casilla">
+                  <label htmlFor="deposito_directo">
+                    <input
+                      id="deposito_directo"
+                      type="checkbox"
+                      className="casilla"
+                      checked={depositoDirecto}
+                      onChange={(e) => cambiarDeposito(e.target.checked)}
+                    />
+                    El cliente depositó directamente al administrador
+                  </label>
+                </div>
+              )}
             </div>
+
+            {esCobroAlquiler && depositoDirecto && (
+              <div className="campo">
+                <label htmlFor="monto_recibido_administrador">Monto recibido por el administrador (USD) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  inputMode="decimal"
+                  aria-describedby="monto_recibido_administrador-ayuda"
+                  {...propsCampo('monto_recibido_administrador', errors.monto_recibido_administrador)}
+                  {...register('monto_recibido_administrador')}
+                />
+                <ErrorCampo id="monto_recibido_administrador" error={errors.monto_recibido_administrador} />
+                <p className="campo-ayuda" id="monto_recibido_administrador-ayuda">
+                  Es parte del total del cobro: se descuenta de la comisión del administrador en la liquidación del mes.
+                </p>
+              </div>
+            )}
 
             {errorFormulario && (
               <p className="alerta alerta--error" role="alert">

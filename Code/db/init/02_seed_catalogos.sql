@@ -34,6 +34,9 @@ INSERT INTO catalogo_categoria_movimiento (codigo, etiqueta, tipo, orden) VALUES
     ('mantenimiento', 'Mantenimiento',      'egreso',  7),
     ('reposicion',    'Reposición de bienes','egreso', 8);
 
+-- Cobros de alquiler: admiten depósito directo al administrador
+UPDATE catalogo_categoria_movimiento SET es_alquiler = TRUE WHERE codigo IN ('canon', 'reserva');
+
 INSERT INTO catalogo_tipo_novedad (codigo, etiqueta, orden) VALUES
     ('dano',       'Daño',       1),
     ('reposicion', 'Reposición', 2);

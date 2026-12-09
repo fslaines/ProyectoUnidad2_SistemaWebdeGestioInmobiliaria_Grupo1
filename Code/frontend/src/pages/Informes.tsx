@@ -6,10 +6,20 @@ import { z } from 'zod'
 import { api } from '../api/cliente'
 import { CampoPdf } from '../components/CampoPdf'
 import { AvisoConfirmacion } from '../components/Confirmacion'
+import { DetalleInforme } from '../components/DetalleInforme'
 import { Dialogo } from '../components/Dialogo'
+import {
+  calcularReserva,
+  EditorReservas,
+  reservaVacia,
+  validarReserva,
+  type ErroresReserva,
+  type ReservaBorrador,
+} from '../components/EditorReservas'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
+import { Liquidacion, textoSaldo, type DatosLiquidacion } from '../components/Liquidacion'
 import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
@@ -22,6 +32,9 @@ interface Informe {
   ingreso_bruto: string
   porcentaje_aplicado: string
   comision: string
+  reservas: number
+  recibido_administrador: string | null
+  saldo: string | null
 }
 
 interface Novedad {
@@ -38,9 +51,14 @@ interface ContratoAdministracion {
   porcentaje_comision: string | null
 }
 
+// Con detalle por reserva el ingreso bruto no se escribe: la base es la suma de «Reserva neto».
 const esquemaInforme = z.object({
   mes: z.string().min(1, 'El mes es obligatorio'),
-  ingreso_bruto: z.coerce.number({ message: 'Ingresa un número' }).positive('El ingreso bruto debe ser mayor a 0'),
+  ingreso_bruto: z.preprocess((v) => (v === '' || v == null ? undefined : v), z.coerce.number({ message: 'Ingresa un número' }).optional()),
+  dias_disponibles: z.preprocess(
+    (v) => (v === '' || v == null ? undefined : v),
+    z.coerce.number({ message: 'Ingresa un número' }).int('Número entero').min(1, 'Entre 1 y 31').max(31, 'Entre 1 y 31').optional(),
+  ),
 })
 type FormularioInforme = z.output<typeof esquemaInforme>
 type FormularioInformeEntrada = z.input<typeof esquemaInforme>
@@ -62,6 +80,26 @@ export function Informes() {
   const [params, setParams] = useSearchParams()
   const propiedadId = params.get('propiedad') || opciones.datos?.[0]?.id || ''
   const propiedadNombre = opciones.datos?.find((p) => p.id === propiedadId)?.nombre ?? ''
+  const mesLiquidacion = params.get('mes') || mesActual()
+
+  function actualizarParam(clave: string, valor: string) {
+    setParams(
+      (actual) => {
+        const siguiente = new URLSearchParams(actual)
+        siguiente.set(clave, valor)
+        return siguiente
+      },
+      { replace: true },
+    )
+  }
+
+  // Liquidación con el administrador del mes elegido (misma consulta que muestra Cierre de mes).
+  const consultaLiquidacion = useConsulta(
+    () => api.get<DatosLiquidacion>('/informes/liquidacion', { params: { propiedad_id: propiedadId, mes: mesLiquidacion } }).then((r) => r.data),
+    [propiedadId, mesLiquidacion],
+    { activa: !!propiedadId },
+  )
+  const [informeDetalle, setInformeDetalle] = useState<Informe | null>(null)
 
   const consulta = useConsulta(
     async () => {
@@ -95,15 +133,28 @@ export function Informes() {
   const [errorInforme, setErrorInforme] = useState<string | null>(null)
   const [mesCerrado, setMesCerrado] = useState(false)
 
+  const [porReserva, setPorReserva] = useState(false)
+  const [reservas, setReservas] = useState<ReservaBorrador[]>([])
+  const [erroresReservas, setErroresReservas] = useState<Record<string, ErroresReserva>>({})
+
   const {
     register: registrarInforme,
     handleSubmit: enviarInforme,
     reset: resetInforme,
     watch: vigilarInforme,
+    setError: marcarErrorInforme,
+    setFocus: enfocarInforme,
     formState: { errors: errorsInforme, isSubmitting: guardandoInforme },
-  } = useForm<FormularioInformeEntrada, unknown, FormularioInforme>({ resolver: zodResolver(esquemaInforme) })
-  const ingresoBruto = Number(vigilarInforme('ingreso_bruto') || 0)
+  } = useForm<FormularioInformeEntrada, unknown, FormularioInforme>({ resolver: zodResolver(esquemaInforme), mode: 'onTouched' })
   const mesInforme = vigilarInforme('mes')
+  const baseReservas = reservas.reduce((suma, r) => suma + calcularReserva(r).neto, 0) / 100
+  const ingresoBruto = porReserva ? baseReservas : Number(vigilarInforme('ingreso_bruto') || 0)
+
+  function validarFilaReserva(clave: string) {
+    const reserva = reservas.find((r) => r.clave === clave)
+    if (!reserva) return
+    setErroresReservas((actual) => ({ ...actual, [clave]: validarReserva(reserva, mesInforme ?? '') }))
+  }
 
   useEffect(() => {
     if (!modalInforme || !propiedadId || !mesInforme) return
@@ -122,26 +173,69 @@ export function Informes() {
     setErrorArchivo(null)
     setArchivo(null)
     setMesCerrado(false)
-    resetInforme({ mes: mesActual(), ingreso_bruto: undefined })
+    setPorReserva(false)
+    setReservas([])
+    setErroresReservas({})
+    resetInforme({ mes: mesActual(), ingreso_bruto: undefined, dias_disponibles: undefined })
     setModalInforme(true)
   }
 
   async function guardarInforme(datos: FormularioInforme) {
     setErrorInforme(null)
+    const formData = new FormData()
+    formData.append('propiedad_id', propiedadId)
+    formData.append('mes', datos.mes)
+    if (datos.dias_disponibles) formData.append('dias_disponibles', String(datos.dias_disponibles))
+
+    if (porReserva) {
+      const errores = Object.fromEntries(reservas.map((r) => [r.clave, validarReserva(r, datos.mes)]))
+      setErroresReservas(errores)
+      const primera = reservas.findIndex((r) => Object.keys(errores[r.clave]).length)
+      if (!reservas.length) {
+        setErrorInforme('Agrega al menos una reserva o registra el ingreso bruto sin detalle.')
+        return
+      }
+      if (primera >= 0) {
+        const campo = Object.keys(errores[reservas[primera].clave])[0]
+        document.getElementById(`reserva-${primera}-${campo}`)?.focus()
+        return
+      }
+      if (baseReservas <= 0) {
+        setErrorInforme('La suma de «Reserva neto» debe ser mayor a 0.')
+        return
+      }
+      formData.append(
+        'reservas',
+        JSON.stringify(
+          reservas.map((r) => ({
+            codigo: r.codigo.trim(),
+            fecha_inicio: r.fecha_inicio,
+            fecha_fin: r.fecha_fin,
+            noches: Number(r.noches),
+            ingreso_bruto: Number(r.ingreso_bruto),
+            tarifa_servicio: Number(r.tarifa_servicio || 0),
+            tarifa_limpieza: Number(r.tarifa_limpieza || 0),
+          })),
+        ),
+      )
+    } else {
+      if (!(datos.ingreso_bruto && datos.ingreso_bruto > 0)) {
+        marcarErrorInforme('ingreso_bruto', { message: 'El ingreso bruto debe ser mayor a 0' })
+        enfocarInforme('ingreso_bruto')
+        return
+      }
+      formData.append('ingreso_bruto', String(datos.ingreso_bruto))
+    }
     if (!archivo) {
       setErrorArchivo('Adjunta el informe en PDF.')
       return
     }
-    const formData = new FormData()
-    formData.append('propiedad_id', propiedadId)
-    formData.append('mes', datos.mes)
-    formData.append('ingreso_bruto', String(datos.ingreso_bruto))
     formData.append('pdf', archivo)
     try {
       await api.post('/informes', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
       setModalInforme(false)
       confirmar(`Informe de ${textoMes(datos.mes)} registrado para ${propiedadNombre}.`)
-      await consulta.recargar()
+      await Promise.all([consulta.recargar(), consultaLiquidacion.recargar()])
     } catch (error) {
       const mensaje = mensajeError(error, 'No se pudo guardar el informe.')
       if (/pdf/i.test(mensaje)) setErrorArchivo(mensaje)
@@ -229,13 +323,17 @@ export function Informes() {
       <div className="filtros">
         <div className="filtro">
           <label htmlFor="inf-propiedad">Propiedad</label>
-          <select id="inf-propiedad" value={propiedadId} onChange={(e) => setParams({ propiedad: e.target.value }, { replace: true })}>
+          <select id="inf-propiedad" value={propiedadId} onChange={(e) => actualizarParam('propiedad', e.target.value)}>
             {opciones.datos.map((propiedad) => (
               <option key={propiedad.id} value={propiedad.id}>
                 {propiedad.nombre}
               </option>
             ))}
           </select>
+        </div>
+        <div className="filtro">
+          <label htmlFor="liq-mes">Mes de la liquidación</label>
+          <input id="liq-mes" type="month" value={mesLiquidacion} onChange={(e) => e.target.value && actualizarParam('mes', e.target.value)} />
         </div>
         <IndicadorActualizando activo={consulta.actualizando} />
       </div>
@@ -247,6 +345,22 @@ export function Informes() {
       ) : (
         <>
           {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
+
+          <section className="seccion" aria-labelledby="liq-titulo">
+            <h2 id="liq-titulo" className="seccion__titulo">
+              Liquidación con el administrador · {textoMes(mesLiquidacion)}
+            </h2>
+            {consultaLiquidacion.cargandoInicial ? (
+              <EsqueletoTabla columnas={2} />
+            ) : consultaLiquidacion.error && !consultaLiquidacion.datos ? (
+              <EstadoError mensaje={consultaLiquidacion.error} onReintentar={consultaLiquidacion.recargar} />
+            ) : consultaLiquidacion.datos ? (
+              <Liquidacion
+                datos={consultaLiquidacion.datos}
+                sinDatos={`Sin cobros de alquiler ni informe con contrato de administración en ${textoMes(mesLiquidacion)}.`}
+              />
+            ) : null}
+          </section>
 
           <section className="seccion" aria-labelledby="inf-titulo">
             <h2 id="inf-titulo" className="seccion__titulo">
@@ -271,25 +385,53 @@ export function Informes() {
                       <th scope="col" className="cifra">
                         Comisión
                       </th>
+                      <th scope="col" className="cifra col-secundaria">
+                        Liquidación
+                      </th>
                       <th scope="col">
                         <span className="sr-only">Acciones</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {informes.map((informe) => (
-                      <tr key={informe.id}>
-                        <td className="primera-mayuscula">{textoMes(informe.mes)}</td>
-                        <td className="cifra">{moneda(informe.ingreso_bruto)}</td>
-                        <td className="cifra col-secundaria">{porcentaje(informe.porcentaje_aplicado)}</td>
-                        <td className="cifra">{moneda(informe.comision)}</td>
-                        <td className="celda-acciones">
-                          <button type="button" className="boton-secundario boton-pequeno" onClick={() => descargarPdf(informe)}>
-                            PDF<span className="sr-only"> del informe de {textoMes(informe.mes)}</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {informes.map((informe) => {
+                      const saldo = informe.saldo != null ? textoSaldo(informe.saldo) : null
+                      return (
+                        <tr key={informe.id}>
+                          <td className="primera-mayuscula">
+                            {textoMes(informe.mes)}
+                            {informe.reservas > 0 && (
+                              <span className="celda-detalle">
+                                {informe.reservas} {informe.reservas === 1 ? 'reserva' : 'reservas'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="cifra">{moneda(informe.ingreso_bruto)}</td>
+                          <td className="cifra col-secundaria">{porcentaje(informe.porcentaje_aplicado)}</td>
+                          <td className="cifra">{moneda(informe.comision)}</td>
+                          <td className="cifra col-secundaria">
+                            {saldo ? (
+                              <>
+                                {saldo.importe}
+                                <span className="celda-detalle">{saldo.etiqueta}</span>
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="celda-acciones">
+                            <div className="acciones-fila">
+                              <button type="button" className="boton-secundario boton-pequeno" onClick={() => setInformeDetalle(informe)}>
+                                Ver detalle<span className="sr-only"> del informe de {textoMes(informe.mes)}</span>
+                              </button>
+                              <button type="button" className="boton-secundario boton-pequeno" onClick={() => descargarPdf(informe)}>
+                                PDF<span className="sr-only"> del informe de {textoMes(informe.mes)}</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </AreaTabla>
@@ -338,27 +480,79 @@ export function Informes() {
       )}
 
       {modalInforme && (
-        <Dialogo titulo="Nuevo informe mensual" descripcion={propiedadNombre} onCerrar={() => setModalInforme(false)} bloqueado={guardandoInforme}>
+        <Dialogo
+          titulo="Nuevo informe mensual"
+          descripcion={propiedadNombre}
+          onCerrar={() => setModalInforme(false)}
+          bloqueado={guardandoInforme}
+          ancho="amplio"
+          className={porReserva ? 'modal--informe' : undefined}
+        >
           <form onSubmit={enviarInforme(guardarInforme)} noValidate>
+            <div className="campo campo--casilla">
+              <label htmlFor="por_reserva">
+                <input
+                  id="por_reserva"
+                  type="checkbox"
+                  className="casilla"
+                  checked={porReserva}
+                  onChange={(e) => {
+                    setPorReserva(e.target.checked)
+                    if (e.target.checked && !reservas.length) setReservas([reservaVacia(mesInforme ?? '')])
+                  }}
+                />
+                Detallar por reserva (informe de renta temporal)
+              </label>
+            </div>
             <div className="rejilla-formulario">
               <div className="campo">
                 <label htmlFor="mes">Mes *</label>
                 <input type="month" {...propsCampo('mes', errorsInforme.mes)} {...registrarInforme('mes')} />
                 <ErrorCampo id="mes" error={errorsInforme.mes} />
               </div>
-              <div className="campo">
-                <label htmlFor="ingreso_bruto">Ingreso bruto (USD) *</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  inputMode="decimal"
-                  {...propsCampo('ingreso_bruto', errorsInforme.ingreso_bruto)}
-                  {...registrarInforme('ingreso_bruto')}
-                />
-                <ErrorCampo id="ingreso_bruto" error={errorsInforme.ingreso_bruto} />
-              </div>
+              {porReserva ? (
+                <div className="campo">
+                  <label htmlFor="dias_disponibles">Días abiertos en el mes</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="1"
+                    max="31"
+                    inputMode="numeric"
+                    placeholder="Todos los días del mes"
+                    {...propsCampo('dias_disponibles', errorsInforme.dias_disponibles)}
+                    {...registrarInforme('dias_disponibles')}
+                  />
+                  <ErrorCampo id="dias_disponibles" error={errorsInforme.dias_disponibles} />
+                </div>
+              ) : (
+                <div className="campo">
+                  <label htmlFor="ingreso_bruto">Ingreso bruto (USD) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    inputMode="decimal"
+                    {...propsCampo('ingreso_bruto', errorsInforme.ingreso_bruto)}
+                    {...registrarInforme('ingreso_bruto')}
+                  />
+                  <ErrorCampo id="ingreso_bruto" error={errorsInforme.ingreso_bruto} />
+                </div>
+              )}
             </div>
+
+            {porReserva && (
+              <>
+                <EditorReservas reservas={reservas} errores={erroresReservas} onCambiar={setReservas} onValidarFila={validarFilaReserva} />
+                <button type="button" className="boton-secundario boton-pequeno" onClick={() => setReservas([...reservas, reservaVacia(mesInforme ?? '')])}>
+                  <Icono nombre="mas" /> Agregar reserva
+                </button>
+                <p className="campo-ayuda">
+                  Cobro recibido = ingresos brutos − tarifa por servicio; reserva neto = cobro recibido − limpieza. La comisión se calcula sobre la
+                  suma de «Reserva neto».
+                </p>
+              </>
+            )}
 
             {mesCerrado && (
               <div className="aviso-banner aviso-banner--neutral" role="note">
@@ -368,8 +562,8 @@ export function Informes() {
 
             {porcentajeVigente != null ? (
               <p className="nota-calculo cifra">
-                {moneda(ingresoBruto)} × {porcentaje(porcentajeVigente)} = <strong>{moneda((ingresoBruto * porcentajeVigente) / 100)}</strong> de
-                comisión
+                {moneda(ingresoBruto)} × {porcentaje(porcentajeVigente)} ={' '}
+                <strong>{moneda(Math.round(ingresoBruto * porcentajeVigente) / 100)}</strong> de comisión
               </p>
             ) : porcentajeVigente === null ? (
               <p className="aviso-banner" role="note">
@@ -404,6 +598,14 @@ export function Informes() {
             </div>
           </form>
         </Dialogo>
+      )}
+
+      {informeDetalle && (
+        <DetalleInforme
+          informeId={informeDetalle.id}
+          onCerrar={() => setInformeDetalle(null)}
+          onDescargarPdf={() => descargarPdf(informeDetalle)}
+        />
       )}
 
       {modalNovedad && (

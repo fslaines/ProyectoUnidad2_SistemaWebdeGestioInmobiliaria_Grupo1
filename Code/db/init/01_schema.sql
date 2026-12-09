@@ -39,6 +39,7 @@ CREATE TABLE catalogo_categoria_movimiento (
     codigo  VARCHAR(40) PRIMARY KEY,
     etiqueta VARCHAR(80) NOT NULL,
     tipo    tipo_movimiento NOT NULL, -- RN-22: separa categorías de ingreso y de egreso
+    es_alquiler BOOLEAN NOT NULL DEFAULT FALSE, -- cobro de alquiler: admite depósito directo al administrador
     orden   SMALLINT NOT NULL DEFAULT 0
 );
 
@@ -179,6 +180,10 @@ CREATE TABLE bien_inventario (
 
 -- 6. Informes mensuales y novedades (RF-13..17, RN-01, RN-02, RN-05)
 
+-- Fórmula única de la comisión (redondeo a 2 decimales); la usan el informe y la liquidación.
+CREATE FUNCTION calcular_comision(base NUMERIC, porcentaje NUMERIC) RETURNS NUMERIC
+    LANGUAGE sql IMMUTABLE AS $$ SELECT ROUND(base * porcentaje / 100, 2) $$;
+
 CREATE TABLE informe_mensual (
     id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     propiedad_id         UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
@@ -187,13 +192,36 @@ CREATE TABLE informe_mensual (
     porcentaje_aplicado  NUMERIC(5,2)  NOT NULL,
     -- Comisión calculada por la base: ingreso bruto x porcentaje (RN-01, RF-17)
     comision             NUMERIC(12,2) GENERATED ALWAYS AS
-                         (ROUND(ingreso_bruto * porcentaje_aplicado / 100, 2)) STORED,
+                         (calcular_comision(ingreso_bruto, porcentaje_aplicado)) STORED,
     origen               VARCHAR(10) NOT NULL DEFAULT 'pdf' CHECK (origen IN ('pdf', 'api')),
     ruta_pdf             VARCHAR(500) NOT NULL,
     subido_por           UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    contrato_id          UUID REFERENCES contrato(id) ON DELETE RESTRICT, -- contrato de administración liquidado
+    dias_disponibles     SMALLINT, -- días abiertos del mes (estadísticas de ocupación)
     creado_en            TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (propiedad_id, mes),
+    CONSTRAINT ck_dias_disponibles CHECK (dias_disponibles IS NULL OR dias_disponibles BETWEEN 1 AND 31),
     CONSTRAINT ck_porcentaje_aplicado CHECK (porcentaje_aplicado IN (0, 20, 25, 30))
+);
+
+-- Detalle por reserva (formato «Informe detallado» de renta temporal)
+CREATE TABLE reserva_informe (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    informe_id          UUID NOT NULL REFERENCES informe_mensual(id) ON DELETE CASCADE,
+    codigo              VARCHAR(40) NOT NULL,
+    fecha_inicio        DATE NOT NULL,
+    fecha_fin           DATE NOT NULL,
+    noches              SMALLINT NOT NULL CHECK (noches >= 0),
+    ingreso_bruto       NUMERIC(12,2) NOT NULL CHECK (ingreso_bruto >= 0),
+    ajustes             NUMERIC(12,2) NOT NULL DEFAULT 0,
+    tarifa_servicio     NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (tarifa_servicio >= 0),
+    retencion_impuestos NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (retencion_impuestos >= 0),
+    tarifa_limpieza     NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (tarifa_limpieza >= 0),
+    cobro_recibido      NUMERIC(12,2) GENERATED ALWAYS AS
+                        (ingreso_bruto + ajustes - tarifa_servicio - retencion_impuestos) STORED,
+    reserva_neto        NUMERIC(12,2) GENERATED ALWAYS AS
+                        (ingreso_bruto + ajustes - tarifa_servicio - retencion_impuestos - tarifa_limpieza) STORED,
+    CONSTRAINT ck_reserva_fechas CHECK (fecha_fin >= fecha_inicio)
 );
 
 CREATE TABLE novedad_mensual (
@@ -217,7 +245,14 @@ CREATE TABLE movimiento (
     valor          NUMERIC(12,2) NOT NULL CHECK (valor > 0),
     descripcion    TEXT,
     registrado_por UUID REFERENCES usuario(id) ON DELETE SET NULL,
-    creado_en      TIMESTAMPTZ NOT NULL DEFAULT now()
+    -- Parte del cobro que el cliente depositó directamente al administrador (no es otro ingreso)
+    monto_recibido_administrador NUMERIC(12,2) NOT NULL DEFAULT 0,
+    contrato_id    UUID REFERENCES contrato(id) ON DELETE RESTRICT, -- contrato de administración del cobro
+    creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ck_recibido_administrador CHECK (
+        monto_recibido_administrador >= 0
+        AND monto_recibido_administrador <= valor
+        AND (monto_recibido_administrador = 0 OR (tipo = 'ingreso' AND contrato_id IS NOT NULL)))
 );
 
 -- Cada PUT a /api/movimientos/:id guarda aquí el valor anterior y el nuevo (misma transacción)
@@ -258,6 +293,8 @@ CREATE INDEX ix_novedad_propiedad_mes ON novedad_mensual(propiedad_id, mes);
 CREATE INDEX ix_movimiento_propiedad_fecha ON movimiento(propiedad_id, fecha);
 CREATE INDEX ix_historial_movimiento_movimiento ON historial_movimiento(movimiento_id);
 CREATE INDEX ix_historial_propiedad ON historial_modalidad(propiedad_id);
+CREATE INDEX ix_movimiento_contrato_fecha ON movimiento(contrato_id, fecha);
+CREATE INDEX ix_reserva_informe ON reserva_informe(informe_id);
 
 -- Disparador de mes cerrado (RNF-03): bloquea INSERT/UPDATE/DELETE en el período cerrado
 
@@ -309,6 +346,59 @@ FROM bien_inventario
 WHERE estado <> 'dado_de_baja'
 GROUP BY propiedad_id;
 
+-- Liquidación con el administrador (ver db/migraciones/002)
+CREATE VIEW vw_liquidacion_administracion AS
+WITH cobros AS (
+    SELECT m.propiedad_id,
+           date_trunc('month', m.fecha)::date       AS mes,
+           m.contrato_id,
+           SUM(m.valor)                             AS ingresos_alquiler,
+           SUM(m.monto_recibido_administrador)      AS recibido_administrador,
+           COUNT(*) FILTER (WHERE m.monto_recibido_administrador > 0) AS depositos
+    FROM movimiento m
+    JOIN catalogo_categoria_movimiento cat ON cat.codigo = m.categoria AND cat.es_alquiler
+    WHERE m.tipo = 'ingreso' AND m.contrato_id IS NOT NULL
+    GROUP BY m.propiedad_id, date_trunc('month', m.fecha), m.contrato_id
+),
+informes AS (
+    SELECT i.*,
+           COALESCE(i.contrato_id, (
+               SELECT c.id FROM contrato c
+               WHERE c.propiedad_id = i.propiedad_id
+                 AND c.tipo = 'administracion'
+                 AND c.fecha_inicio < (i.mes + INTERVAL '1 month')
+                 AND c.fecha_vencimiento >= i.mes
+               ORDER BY c.fecha_inicio DESC
+               LIMIT 1)) AS contrato_resuelto
+    FROM informe_mensual i
+),
+claves AS (
+    SELECT propiedad_id, mes, contrato_id FROM cobros
+    UNION
+    SELECT propiedad_id, mes, contrato_resuelto FROM informes
+),
+calculo AS (
+    SELECT k.propiedad_id, k.mes, k.contrato_id,
+           i.id AS informe_id,
+           CASE WHEN i.id IS NOT NULL THEN 'informe' ELSE 'cobros' END AS origen_comision,
+           COALESCE(i.porcentaje_aplicado, c.porcentaje_comision, 0)    AS porcentaje,
+           COALESCE(i.ingreso_bruto, co.ingresos_alquiler, 0)           AS base_comision,
+           COALESCE(i.comision,
+                    calcular_comision(COALESCE(co.ingresos_alquiler, 0), COALESCE(c.porcentaje_comision, 0))) AS comision,
+           COALESCE(co.ingresos_alquiler, 0)                            AS ingresos_alquiler,
+           COALESCE(co.recibido_administrador, 0)                       AS recibido_administrador,
+           COALESCE(co.depositos, 0)                                    AS depositos
+    FROM claves k
+    LEFT JOIN contrato c ON c.id = k.contrato_id
+    LEFT JOIN informes i ON i.propiedad_id = k.propiedad_id AND i.mes = k.mes
+                        AND i.contrato_resuelto IS NOT DISTINCT FROM k.contrato_id
+    LEFT JOIN cobros co ON co.propiedad_id = k.propiedad_id AND co.mes = k.mes
+                       AND co.contrato_id IS NOT DISTINCT FROM k.contrato_id
+)
+SELECT calculo.*, comision - recibido_administrador AS saldo
+FROM calculo;
+
+-- vw_resumen_mensual toma la comisión de la liquidación (para meses con informe es la misma de antes).
 CREATE VIEW vw_resumen_mensual AS
 WITH mov AS (
     SELECT propiedad_id,
@@ -317,14 +407,18 @@ WITH mov AS (
            SUM(valor) FILTER (WHERE tipo = 'egreso')  AS egresos
     FROM movimiento
     GROUP BY propiedad_id, date_trunc('month', fecha)
+),
+com AS (
+    SELECT propiedad_id, mes, SUM(comision) AS comision
+    FROM vw_liquidacion_administracion
+    GROUP BY propiedad_id, mes
 )
-SELECT COALESCE(m.propiedad_id, i.propiedad_id) AS propiedad_id,
-       COALESCE(m.mes, i.mes)                   AS mes,
+SELECT COALESCE(m.propiedad_id, c.propiedad_id) AS propiedad_id,
+       COALESCE(m.mes, c.mes)                   AS mes,
        COALESCE(m.ingresos, 0)                  AS ingresos,
        COALESCE(m.egresos, 0)                   AS egresos,
-       COALESCE(i.comision, 0)                  AS comision,
-       COALESCE(m.ingresos, 0) - COALESCE(m.egresos, 0) - COALESCE(i.comision, 0)
+       COALESCE(c.comision, 0)                  AS comision,
+       COALESCE(m.ingresos, 0) - COALESCE(m.egresos, 0) - COALESCE(c.comision, 0)
                                                 AS utilidad_neta
 FROM mov m
-FULL JOIN informe_mensual i
-       ON i.propiedad_id = m.propiedad_id AND i.mes = m.mes;
+FULL JOIN com c ON c.propiedad_id = m.propiedad_id AND c.mes = m.mes;

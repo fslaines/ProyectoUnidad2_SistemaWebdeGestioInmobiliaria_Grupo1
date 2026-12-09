@@ -6,7 +6,7 @@ export async function obtenerCatalogos() {
     pool.query('SELECT codigo, etiqueta FROM catalogo_tipo_renta ORDER BY orden'),
     pool.query('SELECT codigo, etiqueta FROM catalogo_tipo_contrato ORDER BY orden'),
     pool.query('SELECT codigo, etiqueta FROM catalogo_estado_bien ORDER BY orden'),
-    pool.query('SELECT codigo, etiqueta, tipo FROM catalogo_categoria_movimiento ORDER BY orden'),
+    pool.query('SELECT codigo, etiqueta, tipo, es_alquiler FROM catalogo_categoria_movimiento ORDER BY orden'),
     pool.query('SELECT codigo, etiqueta FROM catalogo_tipo_novedad ORDER BY orden'),
   ])
 

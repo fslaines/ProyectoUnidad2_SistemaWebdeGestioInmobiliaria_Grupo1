@@ -3,16 +3,20 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/cliente'
 import { AvisoConfirmacion } from '../components/Confirmacion'
 import { Confirmacion } from '../components/Dialogo'
+import { Liquidacion, textoSaldo, type DatosLiquidacion } from '../components/Liquidacion'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
-import { mensajeError, mes as nombreMes, mesActual } from '../lib/formato'
+import { mensajeError, moneda, mes as nombreMes, mesActual } from '../lib/formato'
 
 interface EstadoCierre {
   propiedad_id: string
   propiedad_nombre: string
   estado: 'abierto' | 'en_revision' | 'cerrado'
   cerrado_en: string | null
+  liquidacion_comision: string | null
+  liquidacion_recibido: string | null
+  liquidacion_saldo: string | null
 }
 
 const ETIQUETA_ESTADO: Record<EstadoCierre['estado'], { clase: string; texto: string }> = {
@@ -34,6 +38,18 @@ export function Cierre() {
 
   const consulta = useConsulta(() => api.get<EstadoCierre[]>('/cierre', { params: { mes } }).then((r) => r.data), [mes])
   const filas = consulta.datos ?? []
+
+  // Detalle de la liquidación con el administrador de la fila que se va a cerrar (misma consulta que Informes).
+  const [liquidacionCerrar, setLiquidacionCerrar] = useState<DatosLiquidacion | null>(null)
+  function abrirCierre(fila: EstadoCierre) {
+    setError(null)
+    setLiquidacionCerrar(null)
+    setFilaCerrar(fila)
+    api
+      .get<DatosLiquidacion>('/informes/liquidacion', { params: { propiedad_id: fila.propiedad_id, mes } })
+      .then((r) => setLiquidacionCerrar(r.data))
+      .catch(() => setLiquidacionCerrar(null))
+  }
 
   async function pasarARevision(fila: EstadoCierre) {
     setError(null)
@@ -106,6 +122,9 @@ export function Cierre() {
               <tr>
                 <th scope="col">Propiedad</th>
                 <th scope="col">Estado</th>
+                <th scope="col" className="cifra">
+                  Liquidación administrador
+                </th>
                 <th scope="col" className="col-secundaria">
                   Cerrado el
                 </th>
@@ -122,6 +141,19 @@ export function Cierre() {
                   </td>
                   <td>
                     <span className={`etiqueta ${ETIQUETA_ESTADO[fila.estado].clase}`}>{ETIQUETA_ESTADO[fila.estado].texto}</span>
+                  </td>
+                  <td className="cifra">
+                    {fila.liquidacion_saldo != null ? (
+                      <>
+                        {textoSaldo(fila.liquidacion_saldo).importe}
+                        <span className="celda-detalle">{textoSaldo(fila.liquidacion_saldo).etiqueta}</span>
+                        <span className="celda-detalle">
+                          Comisión {moneda(fila.liquidacion_comision)} · recibido {moneda(fila.liquidacion_recibido)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="texto-suave">Sin liquidación</span>
+                    )}
                   </td>
                   <td className="col-secundaria">{fila.cerrado_en ? formatoFechaHora.format(new Date(fila.cerrado_en)) : '—'}</td>
                   <td className="celda-acciones">
@@ -141,10 +173,7 @@ export function Cierre() {
                         <button
                           type="button"
                           className="boton-secundario boton-pequeno"
-                          onClick={() => {
-                            setError(null)
-                            setFilaCerrar(fila)
-                          }}
+                          onClick={() => abrirCierre(fila)}
                         >
                           Cerrar mes<span className="sr-only"> de {fila.propiedad_nombre}</span>
                         </button>
@@ -174,6 +203,14 @@ export function Cierre() {
           <p>
             Los ingresos, egresos e informes de ese período quedarán en solo lectura y no se podrán registrar ni editar.
           </p>
+          {liquidacionCerrar && liquidacionCerrar.liquidacion.length > 0 && (
+            <>
+              <p>
+                <strong>Liquidación con el administrador</strong>
+              </p>
+              <Liquidacion datos={liquidacionCerrar} />
+            </>
+          )}
         </Confirmacion>
       )}
     </div>

@@ -2110,3 +2110,175 @@ input.casilla:disabled {
   gap: 8px;
   margin-bottom: 10px;
 }
+
+/* ---------- Liquidación con el administrador y detalle de informe (filas de texto, importes a la derecha) ---------- */
+.filas-importe {
+  margin: 0;
+  max-width: 560px;
+}
+
+.filas-importe > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.filas-importe dt {
+  font-weight: 400;
+}
+
+.filas-importe dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.filas-importe__nota {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--color-texto-suave);
+}
+
+.filas-importe__total {
+  border-bottom: none !important;
+  font-weight: 600;
+}
+
+.filas-importe__total dt {
+  font-weight: 600;
+}
+
+.liquidacion__bloque + .liquidacion__bloque {
+  margin-top: 24px;
+}
+
+.liquidacion__contrato {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.liquidacion__depositos {
+  margin-top: 4px;
+}
+
+.tabla--compacta {
+  margin-top: 8px;
+  max-width: 720px;
+}
+
+.tabla--compacta th,
+.tabla--compacta td {
+  padding: 6px 10px;
+}
+
+.campo-importe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 20px;
+}
+
+.campo-importe > .campo {
+  flex: 0 1 170px;
+  margin-bottom: 0;
+}
+
+.campo-importe > .campo--casilla {
+  flex: 1 1 200px;
+  padding-bottom: 2px;
+}
+
+.campo-importe > .campo--casilla label {
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.campo-importe {
+  margin-bottom: 16px;
+}
+
+.estadisticas-informe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin: 8px 0 0;
+  color: var(--color-texto-suave);
+}
+
+.estadisticas-informe strong {
+  color: var(--color-texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.fila-reserva-anulada td:first-child {
+  color: var(--color-peligro-texto);
+}
+
+.reservas-editor td {
+  vertical-align: top;
+}
+
+.reservas-editor td input {
+  width: 100%;
+  min-width: 76px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: 8px;
+  background: var(--color-superficie);
+  font: inherit;
+  color: inherit;
+}
+
+.reservas-editor td input[type='date'] {
+  min-width: 136px;
+}
+
+.reservas-editor td input[type='number'] {
+  text-align: right;
+}
+
+.reservas-editor td input:focus-visible {
+  outline: 2px solid var(--color-foco);
+  outline-offset: 1px;
+}
+
+.reservas-editor td input[aria-invalid='true'] {
+  border-color: var(--color-peligro);
+}
+
+.reservas-editor .campo-error {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+}
+
+.tabla-desplazable {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+
+.modal.modal--informe {
+  width: min(1080px, calc(100vw - 32px));
+  max-width: none;
+  overflow-x: hidden;
+}
+
+.modal--informe form,
+.detalle-informe {
+  min-width: 0;
+}
+
+.detalle-informe > section + section {
+  margin-top: 28px;
+}
+
+.tabla--detalle-informe tfoot th,
+.tabla--detalle-informe tfoot td {
+  font-weight: 600;
+  border-top: 1px solid var(--color-borde-fuerte);
+}

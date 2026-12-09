@@ -18,9 +18,16 @@ export async function listarEstadoCierre(filtros: FiltrosCierreInput, usuario: U
 
   const { rows } = await pool.query(
     `SELECT p.id AS propiedad_id, p.nombre AS propiedad_nombre,
-            COALESCE(c.estado, 'abierto') AS estado, c.cerrado_en, c.resumen
+            COALESCE(c.estado, 'abierto') AS estado, c.cerrado_en, c.resumen,
+            l.comision AS liquidacion_comision, l.recibido AS liquidacion_recibido, l.saldo AS liquidacion_saldo
      FROM propiedad p
      LEFT JOIN cierre_mes c ON c.propiedad_id = p.id AND c.mes = $1
+     -- Liquidación con el administrador: misma vista que usa Informes (mismo saldo en ambas pantallas)
+     LEFT JOIN LATERAL (
+       SELECT SUM(comision) AS comision, SUM(recibido_administrador) AS recibido, SUM(saldo) AS saldo
+       FROM vw_liquidacion_administracion v WHERE v.propiedad_id = p.id AND v.mes = $1::date
+       HAVING COUNT(*) > 0
+     ) l ON TRUE
      WHERE ${condiciones.join(' AND ')}
      ORDER BY p.nombre`,
     valores,
@@ -75,7 +82,12 @@ export async function cerrarMes(propiedadId: string, mes: string, usuarioId: str
        FROM vw_resumen_mensual WHERE propiedad_id = $1 AND mes = $2`,
       [propiedadId, mesFecha],
     )
-    const resumen = resumenRows[0] ?? { ingresos: 0, egresos: 0, comision: 0, utilidad_neta: 0 }
+    const { rows: liq } = await cliente.query(
+      `SELECT COALESCE(SUM(recibido_administrador), 0) AS recibido_administrador, COALESCE(SUM(saldo), 0) AS saldo_liquidacion
+       FROM vw_liquidacion_administracion WHERE propiedad_id = $1 AND mes = $2`,
+      [propiedadId, mesFecha],
+    )
+    const resumen = { ...(resumenRows[0] ?? { ingresos: 0, egresos: 0, comision: 0, utilidad_neta: 0 }), ...liq[0] }
 
     if (existente) {
       const { rows } = await cliente.query(
