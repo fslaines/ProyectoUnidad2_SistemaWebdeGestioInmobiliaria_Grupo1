@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { api } from '../api/cliente'
 import { CamposContrato } from '../components/CamposContrato'
@@ -17,6 +17,7 @@ import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { esquemaDatosContrato, formDataContrato, VALORES_INICIALES_CONTRATO, type DatosContrato, type DatosContratoEntrada } from '../lib/contrato'
 import { camposError, fecha, hoyIso, mensajeError } from '../lib/formato'
+import { sinNegativos } from '../lib/numeros'
 
 interface Propiedad {
   id: string
@@ -76,6 +77,7 @@ type FormularioPropiedadEntrada = z.input<ReturnType<typeof crearEsquemaPropieda
 const CAMPOS_PROPIEDAD = ['propietario_id', 'nombre', 'ubicacion', 'clasificacion', 'metros_cuadrados', 'infraestructura', 'estado', 'tipo_renta'] as const
 
 const esquemaEditarPropiedad = z.object({
+  propietario_id: z.string().optional(),
   nombre: z.string().trim().min(1, 'El nombre es obligatorio'),
   ubicacion: z.string().trim().min(1, 'La ubicación es obligatoria'),
   clasificacion: z.string().min(1, 'Selecciona una clasificación'),
@@ -185,18 +187,17 @@ export function Propiedades() {
   const seccionContratoRef = useRef<HTMLFieldSetElement>(null)
   const formularioAltaRef = useRef<HTMLFormElement>(null)
 
-  const [propietarios, setPropietarios] = useState<OpcionPropietario[] | null>(null)
-  const [errorPropietarios, setErrorPropietarios] = useState<string | null>(null)
-
-  async function cargarPropietarios() {
-    setErrorPropietarios(null)
-    try {
-      const { data } = await api.get<OpcionPropietario[]>('/propiedades/propietarios')
-      setPropietarios(data)
-    } catch (error) {
-      setErrorPropietarios(mensajeError(error, 'No se pudo cargar la lista de propietarios.'))
-    }
-  }
+  // Se cargan al entrar: sin un propietario activo no se puede empezar a registrar propiedades.
+  const consultaPropietarios = useConsulta(
+    () => api.get<OpcionPropietario[]>('/propiedades/propietarios').then((r) => r.data),
+    [],
+    { activa: !sesionEsPropietario },
+  )
+  const propietarios = consultaPropietarios.datos
+  const errorPropietarios = consultaPropietarios.error
+  const sinPropietarios = !sesionEsPropietario && propietarios?.length === 0
+  // Mientras no se sepa si hay propietarios tampoco se abre el formulario (salvo error, para poder reintentar).
+  const altaBloqueada = !sesionEsPropietario && !errorPropietarios && !propietarios?.length
 
   const esquemaPropiedad = useMemo(() => crearEsquemaPropiedad(!sesionEsPropietario), [sesionEsPropietario])
   const formPropiedad = useForm<FormularioPropiedadEntrada, unknown, FormularioPropiedad>({
@@ -248,7 +249,7 @@ export function Propiedades() {
     setErrorArchivoContrato(null)
     setPropiedadCreada(null)
     setGuardandoAlta(false)
-    if (!sesionEsPropietario) void cargarPropietarios()
+    if (!sesionEsPropietario) void consultaPropietarios.recargar()
     setModalAltaAbierto(true)
   }
 
@@ -388,6 +389,7 @@ export function Propiedades() {
     register: registrarEditar,
     handleSubmit: handleSubmitEditar,
     reset: resetEditar,
+    setError: setErrorCampoEditar,
     formState: { errors: errorsEditar, isSubmitting: guardandoEdicion },
   } = useForm<FormularioEditarPropiedadEntrada, unknown, FormularioEditarPropiedad>({
     resolver: zodResolver(esquemaEditarPropiedad),
@@ -396,6 +398,7 @@ export function Propiedades() {
   function abrirEditar(propiedad: Propiedad) {
     setErrorEditar(null)
     resetEditar({
+      propietario_id: propiedad.propietario_id,
       nombre: propiedad.nombre,
       ubicacion: propiedad.ubicacion,
       clasificacion: propiedad.clasificacion,
@@ -415,6 +418,9 @@ export function Propiedades() {
       confirmar(`Cambios de «${datos.nombre}» guardados.`)
       await consulta.recargar()
     } catch (error) {
+      for (const [campo, mensaje] of Object.entries(camposError(error))) {
+        if (campo === 'nombre' || campo === 'propietario_id') setErrorCampoEditar(campo, { type: 'server', message: mensaje })
+      }
       setErrorEditar(mensajeError(error, 'No se pudieron guardar los cambios.'))
     }
   }
@@ -466,12 +472,19 @@ export function Propiedades() {
     <div className="pagina">
       <div className="encabezado-pagina">
         <h1>Propiedades</h1>
-        <button type="button" onClick={abrirAlta}>
+        <button type="button" onClick={abrirAlta} disabled={altaBloqueada}>
           <Icono nombre="mas" /> Nueva propiedad
         </button>
       </div>
 
       <AvisoConfirmacion mensaje={confirmacion} />
+
+      {sinPropietarios && (
+        <p className="alerta alerta--error" role="alert">
+          Primero registra al menos un propietario activo para poder crear propiedades.{' '}
+          {sesion?.permisos.usuarios ? <Link to="/usuarios">Ir a «Usuarios y roles»</Link> : 'Pídeselo a un administrador.'}
+        </p>
+      )}
 
       {!hayFiltros && consulta.datos && (
         <div className="kpis">
@@ -557,7 +570,7 @@ export function Propiedades() {
             <EstadoVacio
               titulo="Todavía no hay propiedades"
               accion={
-                <button type="button" onClick={abrirAlta}>
+                <button type="button" onClick={abrirAlta} disabled={altaBloqueada}>
                   Registrar la primera propiedad
                 </button>
               }
@@ -711,7 +724,7 @@ export function Propiedades() {
                 <div className="campo">
                   <label htmlFor="propietario_id">Propietario *</label>
                   <select {...propsCampo('propietario_id', errors.propietario_id)} {...register('propietario_id')}>
-                    <option value="">{propietarios === null && !errorPropietarios ? 'Cargando…' : 'Selecciona a quién pertenece…'}</option>
+                    <option value="">{!propietarios && !errorPropietarios ? 'Cargando…' : 'Selecciona a quién pertenece…'}</option>
                     {propietarios?.map((propietario) => (
                       <option key={propietario.id} value={propietario.id}>
                         {propietario.nombre}
@@ -725,7 +738,7 @@ export function Propiedades() {
                   {errorPropietarios && (
                     <p className="campo-error">
                       {errorPropietarios}{' '}
-                      <button type="button" className="boton-enlace" onClick={() => void cargarPropietarios()}>
+                      <button type="button" className="boton-enlace" onClick={() => void consultaPropietarios.recargar()}>
                         Reintentar
                       </button>
                     </p>
@@ -761,6 +774,7 @@ export function Propiedades() {
                     type="number"
                     step="0.01"
                     inputMode="decimal"
+                    {...sinNegativos}
                     {...propsCampo('metros_cuadrados', errors.metros_cuadrados)}
                     {...register('metros_cuadrados')}
                   />
@@ -875,6 +889,24 @@ export function Propiedades() {
       {propiedadEditar && (
         <Dialogo titulo={`Editar propiedad — ${propiedadEditar.nombre}`} onCerrar={() => setPropiedadEditar(null)} bloqueado={guardandoEdicion}>
           <form onSubmit={handleSubmitEditar(guardarEdicion)} noValidate>
+            {!sesionEsPropietario && (
+              <div className="campo">
+                <label htmlFor="editar_propietario_id">Propietario *</label>
+                {/* La clave vuelve a aplicar el dueño actual cuando termina de llegar la lista. */}
+                <select key={propietarios?.length ?? 0} {...propsCampo('editar_propietario_id', errorsEditar.propietario_id)} {...registrarEditar('propietario_id')}>
+                  {!propietarios?.some((p) => p.id === propiedadEditar.propietario_id) && (
+                    <option value={propiedadEditar.propietario_id}>{propiedadEditar.propietario_nombre}</option>
+                  )}
+                  {propietarios?.map((propietario) => (
+                    <option key={propietario.id} value={propietario.id}>
+                      {propietario.nombre}
+                    </option>
+                  ))}
+                </select>
+                <p className="campo-ayuda">Solo se puede cambiar si la propiedad aún no tiene contratos, movimientos ni informes.</p>
+                <ErrorCampo id="editar_propietario_id" error={errorsEditar.propietario_id} />
+              </div>
+            )}
             <div className="campo">
               <label htmlFor="editar_nombre">Nombre *</label>
               <input {...propsCampo('editar_nombre', errorsEditar.nombre)} {...registrarEditar('nombre')} />
@@ -902,6 +934,7 @@ export function Propiedades() {
                 type="number"
                 step="0.01"
                 inputMode="decimal"
+                {...sinNegativos}
                 {...propsCampo('editar_metros_cuadrados', errorsEditar.metros_cuadrados)}
                 {...registrarEditar('metros_cuadrados')}
               />

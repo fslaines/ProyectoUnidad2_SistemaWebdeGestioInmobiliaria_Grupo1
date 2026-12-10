@@ -15,9 +15,11 @@ import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
 import { etiquetaCodigo, mensajeError, moneda } from '../lib/formato'
+import { sinNegativos } from '../lib/numeros'
 
 interface Bien {
   id: string
+  codigo: string
   descripcion: string
   categoria: string
   cantidad: number
@@ -235,6 +237,9 @@ export function Inventario() {
             <table className="tabla tabla--responsiva">
               <thead>
                 <tr>
+                  <th scope="col" className="col-secundaria">
+                    Código
+                  </th>
                   <th scope="col">Descripción</th>
                   <th scope="col" className="col-secundaria">
                     Categoría
@@ -256,10 +261,11 @@ export function Inventario() {
                   const baja = bien.estado === DADO_DE_BAJA
                   return (
                     <tr key={bien.id}>
+                      <td className="col-secundaria">{bien.codigo}</td>
                       <td>
                         <strong className="celda-principal">{bien.descripcion}</strong>
                         <span className="celda-detalle-movil">
-                          {etiquetaCodigo(bien.categoria)} · {moneda(bien.precio_unitario)}
+                          {bien.codigo} · {etiquetaCodigo(bien.categoria)} · {moneda(bien.precio_unitario)}
                         </span>
                       </td>
                       <td className="col-secundaria">{etiquetaCodigo(bien.categoria)}</td>
@@ -344,7 +350,7 @@ export function Inventario() {
             <div className="rejilla-formulario">
               <div className="campo">
                 <label htmlFor="cantidad">Cantidad *</label>
-                <input type="number" min="1" inputMode="numeric" {...propsCampo('cantidad', errors.cantidad)} {...register('cantidad')} />
+                <input type="number" {...sinNegativos} min="1" inputMode="numeric" {...propsCampo('cantidad', errors.cantidad)} {...register('cantidad')} />
                 <ErrorCampo id="cantidad" error={errors.cantidad} />
               </div>
               <div className="campo">
@@ -352,7 +358,7 @@ export function Inventario() {
                 <input
                   type="number"
                   step="0.01"
-                  min="0"
+                  {...sinNegativos}
                   inputMode="decimal"
                   {...propsCampo('precio_unitario', errors.precio_unitario)}
                   {...register('precio_unitario')}

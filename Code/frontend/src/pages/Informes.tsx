@@ -25,6 +25,7 @@ import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
 import { mensajeError, mes as nombreMes, mesActual, moneda, porcentaje } from '../lib/formato'
+import { sinNegativos } from '../lib/numeros'
 
 interface Informe {
   id: string
@@ -516,6 +517,7 @@ export function Informes() {
                   <input
                     type="number"
                     step="1"
+                    {...sinNegativos}
                     min="1"
                     max="31"
                     inputMode="numeric"
@@ -531,7 +533,7 @@ export function Informes() {
                   <input
                     type="number"
                     step="0.01"
-                    min="0"
+                    {...sinNegativos}
                     inputMode="decimal"
                     {...propsCampo('ingreso_bruto', errorsInforme.ingreso_bruto)}
                     {...registrarInforme('ingreso_bruto')}
@@ -640,7 +642,7 @@ export function Informes() {
               <input
                 type="number"
                 step="0.01"
-                min="0"
+                {...sinNegativos}
                 inputMode="decimal"
                 {...propsCampo('novedad_costo', errorsNovedad.costo)}
                 {...registrarNovedad('costo')}

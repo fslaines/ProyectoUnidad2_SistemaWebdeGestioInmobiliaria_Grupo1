@@ -1,0 +1,53 @@
+digraph G { graph [rankdir=LR, ranksep=1.0, nodesep=0.35, pad=0.3, fontname="DejaVu Sans", bgcolor=white,
+label="DAS-02 · Modelo conceptual del dominio, alineado con el sistema implementado (azul: operación · morado: seguridad · naranja: personas externas · verde: catálogos)", labelloc=t, fontsize=17];
+"Clasificación" [shape=box, style="rounded,filled", fillcolor="#e7f6ea", color="#1b8a3a", fontname="DejaVu Sans Bold", fontsize=13];
+"TipoRenta" [shape=box, style="rounded,filled", fillcolor="#e7f6ea", color="#1b8a3a", fontname="DejaVu Sans Bold", fontsize=13];
+"TipoContrato" [shape=box, style="rounded,filled", fillcolor="#e7f6ea", color="#1b8a3a", fontname="DejaVu Sans Bold", fontsize=13];
+"EstadoBien" [shape=box, style="rounded,filled", fillcolor="#e7f6ea", color="#1b8a3a", fontname="DejaVu Sans Bold", fontsize=13];
+"CategoriaMovimiento" [shape=box, style="rounded,filled", fillcolor="#e7f6ea", color="#1b8a3a", fontname="DejaVu Sans Bold", fontsize=13];
+"TipoNovedad" [shape=box, style="rounded,filled", fillcolor="#e7f6ea", color="#1b8a3a", fontname="DejaVu Sans Bold", fontsize=13];
+"Usuario
+(administrador · propietario · asistente)" [shape=box, style="rounded,filled", fillcolor="#efe9ff", color="#7c3aed", fontname="DejaVu Sans Bold", fontsize=13];
+"PermisosRol" [shape=box, style="rounded,filled", fillcolor="#efe9ff", color="#7c3aed", fontname="DejaVu Sans Bold", fontsize=13];
+"AdministradorPropiedad" [shape=box, style="rounded,filled", fillcolor="#fff4e0", color="#c47f00", fontname="DejaVu Sans Bold", fontsize=13];
+"Inquilino" [shape=box, style="rounded,filled", fillcolor="#fff4e0", color="#c47f00", fontname="DejaVu Sans Bold", fontsize=13];
+"Propiedad" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"HistorialModalidad" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"Contrato" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"BienInventario" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"InformeMensual" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"ReservaInforme" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"NovedadMensual" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"Movimiento" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"HistorialMovimiento" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"CierreMes" [shape=box, style="rounded,filled", fillcolor="#dbe9fb", color="#1f5fae", fontname="DejaVu Sans Bold", fontsize=13];
+"PermisosRol" -> "Usuario
+(administrador · propietario · asistente)" [label="define permisos", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Usuario
+(administrador · propietario · asistente)" -> "Propiedad" [label="posee (propietario)", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Usuario
+(administrador · propietario · asistente)" -> "Propiedad" [label="administra", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Usuario
+(administrador · propietario · asistente)" -> "AdministradorPropiedad" [label="registra (propietario)", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Clasificación" -> "Propiedad" [label="clasifica", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"TipoRenta" -> "Propiedad" [label="modalidad actual", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Propiedad" -> "HistorialModalidad" [label="mantiene", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"TipoRenta" -> "HistorialModalidad" [label="corresponde", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Propiedad" -> "Contrato" [label="tiene", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Inquilino" -> "Contrato" [label="arrienda", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"TipoContrato" -> "Contrato" [label="tipifica", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"AdministradorPropiedad" -> "Contrato" [label="administra", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Propiedad" -> "BienInventario" [label="contiene", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"EstadoBien" -> "BienInventario" [label="estado", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Propiedad" -> "InformeMensual" [label="recibe", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Contrato" -> "InformeMensual" [label="liquida", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"InformeMensual" -> "ReservaInforme" [label="detalla", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Propiedad" -> "NovedadMensual" [label="registra", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"BienInventario" -> "NovedadMensual" [label="afecta (opcional)", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"TipoNovedad" -> "NovedadMensual" [label="tipifica", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Propiedad" -> "Movimiento" [label="genera", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"CategoriaMovimiento" -> "Movimiento" [label="clasifica", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Contrato" -> "Movimiento" [label="cobro (depósito directo)", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Movimiento" -> "HistorialMovimiento" [label="audita", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+"Propiedad" -> "CierreMes" [label="cierra", taillabel="1", headlabel="N", labelfontcolor="#d62828", labelfontsize=12, arrowhead=none, fontsize=10, fontname="DejaVu Sans"];
+}

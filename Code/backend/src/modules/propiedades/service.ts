@@ -30,7 +30,7 @@ const SELECT_PROPIEDAD = `
   ) adm ON TRUE`
 
 // Varios propietarios: el propietario registra a su nombre; el administrador del sistema elige el dueño.
-async function resolverPropietario(datos: CrearPropiedadInput, usuario: UsuarioJwt) {
+async function resolverPropietario(datos: { propietario_id?: string }, usuario: UsuarioJwt) {
   const propio = propietarioDeSesion(usuario)
   if (propio) {
     if (datos.propietario_id && datos.propietario_id !== propio) {
@@ -56,6 +56,14 @@ async function resolverPropietario(datos: CrearPropiedadInput, usuario: UsuarioJ
     })
   }
   return rows[0].id as string
+}
+
+function errorNombreRepetido(error: unknown) {
+  const { code, constraint } = error as { code?: string; constraint?: string }
+  if (code !== '23505' || constraint !== 'uq_propiedad_nombre') return error
+  return new ErrorHttp(409, 'duplicado', 'Ese propietario ya tiene una propiedad con ese nombre', {
+    nombre: 'Ya existe una propiedad con este nombre: usa otro, por ejemplo añadiendo el número o el sector.',
+  })
 }
 
 export async function listarPropietarios(usuario: UsuarioJwt) {
@@ -138,25 +146,54 @@ export async function crearPropiedad(datos: CrearPropiedadInput, usuario: Usuari
     }
 
     return propiedad
+  }).catch((error) => {
+    throw errorNombreRepetido(error)
   })
 }
 
 export async function editarPropiedad(id: string, datos: EditarPropiedadInput, usuario: UsuarioJwt) {
-  await asegurarAccesoPropiedad(usuario, id)
+  const actual = await asegurarAccesoPropiedad(usuario, id)
+
+  const { propietario_id: solicitado, ...campos } = datos
+  const nuevoPropietario =
+    solicitado && solicitado !== actual.propietario_id ? await resolverPropietario(datos, usuario) : null
 
   const sets: string[] = []
   const valores: unknown[] = []
-  let i = 1
-
-  for (const [campo, valor] of Object.entries(datos)) {
-    sets.push(`${campo} = $${i++}`)
+  for (const [campo, valor] of Object.entries(nuevoPropietario ? { ...campos, propietario_id: nuevoPropietario } : campos)) {
     valores.push(valor)
+    sets.push(`${campo} = $${valores.length}`)
   }
-
+  if (!sets.length) return obtenerPropiedad(id, usuario)
   valores.push(id)
-  const { rows } = await pool.query(`UPDATE propiedad SET ${sets.join(', ')} WHERE id = $${i} RETURNING *`, valores)
-  if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Propiedad no encontrada')
-  return rows[0]
+
+  return withTransaction(async (cliente) => {
+    if (nuevoPropietario) {
+      // El bloqueo impide que se registre historial mientras se cambia de dueño.
+      await cliente.query('SELECT id FROM propiedad WHERE id = $1 FOR UPDATE', [id])
+      const { rows: historial } = await cliente.query(
+        `SELECT 1 FROM contrato WHERE propiedad_id = $1
+         UNION ALL SELECT 1 FROM movimiento WHERE propiedad_id = $1
+         UNION ALL SELECT 1 FROM informe_mensual WHERE propiedad_id = $1
+         UNION ALL SELECT 1 FROM novedad_mensual WHERE propiedad_id = $1
+         UNION ALL SELECT 1 FROM cierre_mes WHERE propiedad_id = $1
+         LIMIT 1`,
+        [id],
+      )
+      if (historial.length) {
+        const mensaje = 'No se puede cambiar el propietario: la propiedad ya tiene contratos, movimientos o informes'
+        throw new ErrorHttp(409, 'propiedad_con_historial', mensaje, { propietario_id: mensaje })
+      }
+    }
+    const { rows } = await cliente.query(
+      `UPDATE propiedad SET ${sets.join(', ')} WHERE id = $${valores.length} RETURNING *`,
+      valores,
+    )
+    if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Propiedad no encontrada')
+    return rows[0]
+  }).catch((error) => {
+    throw errorNombreRepetido(error)
+  })
 }
 
 export async function obtenerHistorialModalidad(propiedadId: string, usuario: UsuarioJwt) {

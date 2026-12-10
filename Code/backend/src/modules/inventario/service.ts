@@ -4,7 +4,7 @@ import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { CrearBienInput, EditarBienInput } from './schemas.js'
 
 export async function listarInventario(propiedadId: string) {
-  const { rows } = await pool.query('SELECT * FROM bien_inventario WHERE propiedad_id = $1 ORDER BY fecha DESC', [
+  const { rows } = await pool.query('SELECT * FROM bien_inventario WHERE propiedad_id = $1 ORDER BY fecha DESC, codigo', [
     propiedadId,
   ])
   return rows
@@ -64,9 +64,9 @@ export async function generarActaPdf(propiedadId: string): Promise<Buffer> {
   if (!propiedad) throw new ErrorHttp(404, 'no_encontrado', 'Propiedad no encontrada')
 
   const { rows: bienes } = await pool.query(
-    `SELECT descripcion, categoria, cantidad, precio_unitario FROM bien_inventario
+    `SELECT codigo, descripcion, categoria, cantidad, precio_unitario FROM bien_inventario
      WHERE propiedad_id = $1 AND estado <> 'dado_de_baja'
-     ORDER BY categoria, descripcion`,
+     ORDER BY categoria, codigo`,
     [propiedadId],
   )
 
@@ -89,7 +89,7 @@ export async function generarActaPdf(propiedadId: string): Promise<Buffer> {
     for (const bien of bienes) {
       const subtotal = Number(bien.cantidad) * Number(bien.precio_unitario)
       total += subtotal
-      doc.text(`${bien.cantidad} x ${bien.descripcion} (${bien.categoria}) — $${subtotal.toFixed(2)}`)
+      doc.text(`${bien.codigo} · ${bien.cantidad} x ${bien.descripcion} (${bien.categoria}) — $${subtotal.toFixed(2)}`)
     }
 
     doc.moveDown()

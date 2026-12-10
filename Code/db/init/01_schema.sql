@@ -169,14 +169,43 @@ CREATE TABLE contrato (
 CREATE TABLE bien_inventario (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     propiedad_id    UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
+    codigo          VARCHAR(20)  NOT NULL, -- lo genera tr_bien_codigo
     descripcion     VARCHAR(255) NOT NULL,
     categoria       VARCHAR(80)  NOT NULL,
     cantidad        INTEGER      NOT NULL CHECK (cantidad > 0),
     precio_unitario NUMERIC(12,2) NOT NULL CHECK (precio_unitario >= 0),
     estado          VARCHAR(40) NOT NULL DEFAULT 'nuevo' REFERENCES catalogo_estado_bien(codigo),
     fecha           DATE NOT NULL DEFAULT CURRENT_DATE,
-    observaciones   TEXT
+    observaciones   TEXT,
+    CONSTRAINT uq_bien_codigo UNIQUE (propiedad_id, codigo)
 );
+
+-- Código legible de cada bien, generado a partir de sus datos: 3 letras de la categoría + correlativo
+-- dentro de la propiedad (p. ej. ELE-001, MUE-002). La clave primaria sigue siendo el UUID.
+CREATE FUNCTION prefijo_bien(categoria TEXT) RETURNS TEXT
+    LANGUAGE sql IMMUTABLE AS $$
+    SELECT COALESCE(NULLIF(LEFT(REGEXP_REPLACE(
+        UPPER(TRANSLATE(categoria, 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunAEIOUUN')), '[^A-Z0-9]', '', 'g'), 3), ''), 'BIE')
+$$;
+
+CREATE FUNCTION asignar_codigo_bien() RETURNS trigger AS $$
+DECLARE
+    prefijo TEXT := prefijo_bien(NEW.categoria);
+    siguiente INTEGER;
+BEGIN
+    -- Un alta a la vez por propiedad, para que dos bienes no reciban el mismo número.
+    PERFORM pg_advisory_xact_lock(hashtext(NEW.propiedad_id::text));
+    SELECT COALESCE(MAX(SPLIT_PART(codigo, '-', 2)::int), 0) + 1 INTO siguiente
+    FROM bien_inventario
+    WHERE propiedad_id = NEW.propiedad_id AND SPLIT_PART(codigo, '-', 1) = prefijo;
+    NEW.codigo := prefijo || '-' || LPAD(siguiente::text, GREATEST(3, LENGTH(siguiente::text)), '0');
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER tr_bien_codigo
+    BEFORE INSERT ON bien_inventario
+    FOR EACH ROW EXECUTE FUNCTION asignar_codigo_bien();
 
 -- 6. Informes mensuales y novedades (RF-13..17, RN-01, RN-02, RN-05)
 
@@ -283,6 +312,8 @@ CREATE TABLE cierre_mes (
 -- Índices
 
 CREATE INDEX ix_propiedad_propietario ON propiedad(propietario_id);
+-- Un propietario no puede tener dos propiedades con el mismo nombre (sin distinguir mayúsculas ni espacios).
+CREATE UNIQUE INDEX uq_propiedad_nombre ON propiedad (propietario_id, LOWER(BTRIM(nombre)));
 CREATE INDEX ix_propiedad_administrador ON propiedad(administrador_id);
 CREATE INDEX ix_contrato_propiedad ON contrato(propiedad_id);
 CREATE INDEX ix_contrato_inquilino ON contrato(inquilino_id);

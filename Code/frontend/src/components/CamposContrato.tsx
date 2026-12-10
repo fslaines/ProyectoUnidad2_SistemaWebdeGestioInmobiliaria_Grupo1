@@ -3,6 +3,7 @@ import { useController, useWatch, type FieldValues, type Path, type PathValue, t
 import { etiquetaCatalogo, type Catalogos } from '../hooks/useCatalogos'
 import { motivoTipoIncompatible, PORCENTAJES_COMISION, reglasTipoContrato, type DatosContratoEntrada } from '../lib/contrato'
 import { porcentaje } from '../lib/formato'
+import { sinNegativos } from '../lib/numeros'
 import { CampoPdf } from './CampoPdf'
 import { ErrorCampo, propsCampo } from './ErrorCampo'
 import { SelectorAdministrador } from './SelectorAdministrador'
@@ -139,14 +140,14 @@ export function CamposContrato<T extends FieldValues>({
         </div>
         <div className="campo">
           <label htmlFor={id('garantia')}>Garantía (USD)</label>
-          <input type="number" step="0.01" min="0" inputMode="decimal" {...propsCampo(id('garantia'), error('garantia'))} {...campo('garantia')} />
+          <input type="number" step="0.01" {...sinNegativos} inputMode="decimal" {...propsCampo(id('garantia'), error('garantia'))} {...campo('garantia')} />
           <ErrorCampo id={id('garantia')} error={error('garantia')} />
         </div>
         <div className="campo">
           <label htmlFor={id('dias_aviso')}>Días de aviso antes del vencimiento</label>
           <input
             type="number"
-            min="0"
+            {...sinNegativos}
             inputMode="numeric"
             {...propsCampo(id('dias_aviso'), error('dias_aviso'))}
             aria-describedby={`${id('dias_aviso')}-ayuda${error('dias_aviso') ? ` ${id('dias_aviso')}-error` : ''}`}

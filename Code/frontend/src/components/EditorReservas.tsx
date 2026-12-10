@@ -1,4 +1,5 @@
 import { moneda } from '../lib/formato'
+import { sinNegativos } from '../lib/numeros'
 
 // Fila editable del «Informe detallado» (los importes se escriben como texto y se validan al guardar).
 export interface ReservaBorrador {
@@ -124,7 +125,7 @@ export function EditorReservas({ reservas, errores, onCambiar, onValidarFila }: 
                         id={id}
                         type={c.tipo}
                         step={c.campo === 'noches' ? '1' : c.tipo === 'number' ? '0.01' : undefined}
-                        min={c.tipo === 'number' ? '0' : undefined}
+                        {...(c.tipo === 'number' ? sinNegativos : {})}
                         inputMode={c.tipo === 'number' ? (c.campo === 'noches' ? 'numeric' : 'decimal') : undefined}
                         aria-label={`${c.titulo}, reserva ${indice + 1}`}
                         aria-invalid={err[c.campo] ? true : undefined}

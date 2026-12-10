@@ -14,6 +14,7 @@ import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
 import { camposError, fecha, hoyIso, mensajeError, mes as nombreMes, mesActual, moneda } from '../lib/formato'
+import { sinNegativos } from '../lib/numeros'
 
 interface Movimiento {
   id: string
@@ -428,7 +429,7 @@ export function Movimientos() {
             <div className="campo-importe">
               <div className="campo">
                 <label htmlFor="valor">{movimientoEdicion ? 'Valor (USD) *' : esCobroAlquiler ? 'Total del cobro (USD) *' : 'Valor (USD) *'}</label>
-                <input type="number" step="0.01" min="0" inputMode="decimal" {...propsCampo('valor', errors.valor)} {...registroValor} />
+                <input type="number" step="0.01" {...sinNegativos} inputMode="decimal" {...propsCampo('valor', errors.valor)} {...registroValor} />
                 <ErrorCampo id="valor" error={errors.valor} />
               </div>
               {esCobroAlquiler && (
@@ -453,6 +454,7 @@ export function Movimientos() {
                 <input
                   type="number"
                   step="0.01"
+                  {...sinNegativos}
                   min="0.01"
                   inputMode="decimal"
                   aria-describedby="monto_recibido_administrador-ayuda"

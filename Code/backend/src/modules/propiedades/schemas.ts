@@ -7,7 +7,7 @@ export const crearPropiedadSchema = z
   .object({
     // Obligatorio para el administrador del sistema; un propietario no lo envía (se usa su sesión).
     propietario_id: idSchema.optional(),
-    nombre: z.string().min(1, 'El nombre es obligatorio'),
+    nombre: z.string().trim().min(1, 'El nombre es obligatorio'),
     ubicacion: z.string().min(1, 'La ubicación es obligatoria'),
     clasificacion: z.string().min(1, 'La clasificación es obligatoria'),
     metros_cuadrados: z.coerce.number().positive('Los metros cuadrados deben ser mayores a 0'),
@@ -22,7 +22,9 @@ export const crearPropiedadSchema = z
 
 export const editarPropiedadSchema = z
   .object({
-    nombre: z.string().min(1).optional(),
+    // Reasignar el dueño: solo roles que ven todo el portafolio y sin historial registrado.
+    propietario_id: idSchema.optional(),
+    nombre: z.string().trim().min(1).optional(),
     ubicacion: z.string().min(1).optional(),
     clasificacion: z.string().min(1).optional(),
     metros_cuadrados: z.coerce.number().positive().optional(),
