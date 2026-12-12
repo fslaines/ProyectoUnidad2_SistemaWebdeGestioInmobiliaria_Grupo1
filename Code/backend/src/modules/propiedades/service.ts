@@ -2,6 +2,7 @@ import { pool, withTransaction } from '../../db.js'
 import type { UsuarioJwt } from '../../middlewares/auth.js'
 import { asegurarAccesoPropiedad, filtrarPorPropietario, propietarioDeSesion } from '../../utils/alcance.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
+import { validarEstadoActivo } from '../estados/service.js'
 import type {
   CambiarModalidadInput,
   CrearPropiedadInput,
@@ -60,11 +61,22 @@ async function resolverPropietario(datos: { propietario_id?: string }, usuario: 
 
 function errorNombreRepetido(error: unknown) {
   const { code, constraint } = error as { code?: string; constraint?: string }
-  if (code !== '23505' || constraint !== 'uq_propiedad_nombre') return error
-  return new ErrorHttp(409, 'duplicado', 'Ese propietario ya tiene una propiedad con ese nombre', {
-    nombre: 'Ya existe una propiedad con este nombre: usa otro, por ejemplo añadiendo el número o el sector.',
-  })
+  if (code !== '23505') return error
+  if (constraint === 'uq_propiedad_nombre') {
+    return new ErrorHttp(409, 'duplicado', 'Ya existe una propiedad con ese nombre', {
+      nombre: 'Ya existe una propiedad con este nombre: usa otro, por ejemplo añadiendo el número o el sector.',
+    })
+  }
+  if (constraint === 'uq_propiedad_predio') {
+    return new ErrorHttp(409, 'duplicado', 'Ya existe una propiedad con ese número de predio', {
+      predio: 'Ese número de predio ya está registrado en otra propiedad: revisa que no la estés creando dos veces.',
+    })
+  }
+  return error
 }
+
+// El estado debe existir en el catálogo y estar activo (los inactivos ya no se asignan).
+const validarEstado = (estado: string) => validarEstadoActivo('propiedad', estado)
 
 export async function listarPropietarios(usuario: UsuarioJwt) {
   const propio = propietarioDeSesion(usuario)
@@ -89,6 +101,10 @@ export async function listarPropiedades(filtros: FiltrosPropiedadInput, usuario:
     valores.push(filtros.estado)
     condiciones.push(`p.estado = $${valores.length}`)
   }
+  if (filtros.activa) {
+    valores.push(filtros.activa === 'true')
+    condiciones.push(`p.activa = $${valores.length}`)
+  }
   filtrarPorPropietario(usuario, 'p.id', condiciones, valores)
 
   const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
@@ -104,10 +120,19 @@ export async function listarOpcionesPropiedades(usuario: UsuarioJwt) {
   filtrarPorPropietario(usuario, 'p.id', condiciones, valores)
   const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
   const { rows } = await pool.query(
-    `SELECT p.id, p.nombre, p.estado, p.tipo_renta, p.propietario_id FROM propiedad p ${where} ORDER BY p.nombre ASC`,
+    `SELECT p.id, p.predio, p.nombre, p.estado, p.tipo_renta, p.propietario_id, p.activa
+     FROM propiedad p ${where} ORDER BY p.nombre ASC`,
     valores,
   )
-  return rows as { id: string; nombre: string; estado: string; tipo_renta: string | null; propietario_id: string }[]
+  return rows as {
+    id: string
+    predio: string
+    nombre: string
+    estado: string
+    tipo_renta: string | null
+    propietario_id: string
+    activa: boolean
+  }[]
 }
 
 export async function obtenerPropiedad(id: string, usuario: UsuarioJwt) {
@@ -118,14 +143,16 @@ export async function obtenerPropiedad(id: string, usuario: UsuarioJwt) {
 
 export async function crearPropiedad(datos: CrearPropiedadInput, usuario: UsuarioJwt) {
   const propietarioId = await resolverPropietario(datos, usuario)
+  await validarEstado(datos.estado)
 
   return withTransaction(async (cliente) => {
     const { rows } = await cliente.query(
-      `INSERT INTO propiedad (propietario_id, nombre, ubicacion, clasificacion, metros_cuadrados, infraestructura, tipo_renta, estado)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO propiedad (propietario_id, predio, nombre, ubicacion, clasificacion, metros_cuadrados, infraestructura, tipo_renta, estado)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
       [
         propietarioId,
+        datos.predio,
         datos.nombre,
         datos.ubicacion,
         datos.clasificacion,
@@ -153,6 +180,7 @@ export async function crearPropiedad(datos: CrearPropiedadInput, usuario: Usuari
 
 export async function editarPropiedad(id: string, datos: EditarPropiedadInput, usuario: UsuarioJwt) {
   const actual = await asegurarAccesoPropiedad(usuario, id)
+  if (datos.estado && datos.estado !== actual.estado) await validarEstado(datos.estado)
 
   const { propietario_id: solicitado, ...campos } = datos
   const nuevoPropietario =

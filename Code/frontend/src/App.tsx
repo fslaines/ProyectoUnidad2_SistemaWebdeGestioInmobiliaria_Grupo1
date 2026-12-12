@@ -18,6 +18,7 @@ const Movimientos = lazy(() => import('./pages/Movimientos').then((m) => ({ defa
 const Informes = lazy(() => import('./pages/Informes').then((m) => ({ default: m.Informes })))
 const Reportes = lazy(() => import('./pages/Reportes').then((m) => ({ default: m.Reportes })))
 const Cierre = lazy(() => import('./pages/Cierre').then((m) => ({ default: m.Cierre })))
+const Estados = lazy(() => import('./pages/Estados').then((m) => ({ default: m.Estados })))
 const UsuariosRoles = lazy(() => import('./pages/UsuariosRoles').then((m) => ({ default: m.UsuariosRoles })))
 
 function Raiz() {
@@ -77,6 +78,9 @@ function App() {
           </Route>
           <Route element={<RutaProtegida permiso="cierre" />}>
             <Route path="/cierre" element={<Cierre />} />
+          </Route>
+          <Route element={<RutaProtegida permiso="catalogos" />}>
+            <Route path="/estados" element={<Estados />} />
           </Route>
           <Route element={<RutaProtegida permiso="usuarios" />}>
             <Route path="/usuarios" element={<UsuariosRoles />} />

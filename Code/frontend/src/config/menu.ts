@@ -21,6 +21,7 @@ export const grupos: GrupoMenu[] = [
       { etiqueta: 'Propiedades', ruta: '/propiedades', permiso: 'propiedades', icono: 'casa' },
       { etiqueta: 'Contratos', ruta: '/contratos', permiso: 'contratos', icono: 'contrato' },
       { etiqueta: 'Inventario', ruta: '/inventario', permiso: 'inventario', icono: 'inventario' },
+      { etiqueta: 'Estados', ruta: '/estados', permiso: 'catalogos', icono: 'estados' },
     ],
   },
   {

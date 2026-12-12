@@ -4,6 +4,8 @@ import { api } from '../api/cliente'
 export interface OpcionCatalogo {
   codigo: string
   etiqueta: string
+  // Solo en los catálogos de estados: un estado inactivo ya no se ofrece en los formularios.
+  activo?: boolean
 }
 
 export interface Catalogos {
@@ -13,6 +15,7 @@ export interface Catalogos {
   estadoBien: OpcionCatalogo[]
   categoriaMovimiento: (OpcionCatalogo & { tipo: 'ingreso' | 'egreso'; es_alquiler?: boolean })[]
   tipoNovedad: OpcionCatalogo[]
+  estadoPropiedad: OpcionCatalogo[]
 }
 
 // Etiqueta legible de un código usando el catálogo (con tildes y mayúsculas correctas).

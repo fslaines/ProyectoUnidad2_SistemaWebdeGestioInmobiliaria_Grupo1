@@ -1,4 +1,4 @@
-import { asegurarAccesoPropiedad } from '../../utils/alcance.js'
+import { asegurarPropiedadActiva } from '../../utils/alcance.js'
 import { envolverAsync } from '../../utils/envolverAsync.js'
 import { crearNovedadSchema, filtrosNovedadSchema } from './schemas.js'
 import { crearNovedad, listarNovedades } from './service.js'
@@ -10,6 +10,6 @@ export const listar = envolverAsync(async (req, res) => {
 
 export const crear = envolverAsync(async (req, res) => {
   const datos = crearNovedadSchema.parse(req.body)
-  await asegurarAccesoPropiedad(req.usuario!, datos.propiedad_id)
+  await asegurarPropiedadActiva(req.usuario!, datos.propiedad_id)
   res.status(201).json(await crearNovedad(datos))
 })

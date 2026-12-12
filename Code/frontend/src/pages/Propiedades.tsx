@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { api } from '../api/cliente'
 import { CamposContrato } from '../components/CamposContrato'
 import { AvisoConfirmacion } from '../components/Confirmacion'
-import { Dialogo } from '../components/Dialogo'
+import { Confirmacion, Dialogo } from '../components/Dialogo'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
@@ -21,13 +21,16 @@ import { sinNegativos } from '../lib/numeros'
 
 interface Propiedad {
   id: string
+  predio: string
   nombre: string
   ubicacion: string
   clasificacion: string
   metros_cuadrados: string
   infraestructura: string | null
   tipo_renta: string | null
-  estado: 'rentada' | 'libre' | 'mantenimiento'
+  // Código del catálogo de estados (editable en «Estados»)
+  estado: string
+  activa: boolean
   propietario_id: string
   propietario_nombre: string
   // Persona a cargo según el contrato de administración vigente (null si no hay).
@@ -47,11 +50,20 @@ interface PeriodoModalidad {
   hasta: string | null
 }
 
+// Número de predio (clave catastral): distingue a cada inmueble y no puede repetirse.
+const esquemaPredio = z
+  .string()
+  .trim()
+  .min(1, 'Escribe el número de predio (clave catastral), por ejemplo 0101-001-001')
+  .max(30, 'El número de predio admite hasta 30 caracteres')
+  .regex(/^[A-Za-z0-9][A-Za-z0-9.\-/ ]*$/, 'Usa solo letras, números, guiones, puntos o barras')
+
 // El administrador del sistema elige el dueño; para un propietario el servidor usa su sesión.
 function crearEsquemaPropiedad(elegirPropietario: boolean) {
   return z
     .object({
       propietario_id: z.string().optional(),
+      predio: esquemaPredio,
       nombre: z.string().trim().min(1, 'Escribe un nombre que identifique el inmueble, por ejemplo «Depto. Centro 101»'),
       ubicacion: z.string().trim().min(1, 'Escribe la dirección o el sector del inmueble'),
       clasificacion: z.string().min(1, 'Elige la clasificación del inmueble'),
@@ -59,7 +71,7 @@ function crearEsquemaPropiedad(elegirPropietario: boolean) {
         .number({ message: 'Escribe la superficie en números, por ejemplo 72.5' })
         .positive('La superficie debe ser mayor a 0 m²'),
       infraestructura: z.string().optional(),
-      estado: z.enum(['rentada', 'libre', 'mantenimiento']),
+      estado: z.string().min(1, 'Elige el estado de la propiedad'),
       tipo_renta: z.string().optional(),
     })
     .superRefine((datos, ctx) => {
@@ -74,16 +86,17 @@ function crearEsquemaPropiedad(elegirPropietario: boolean) {
 
 type FormularioPropiedad = z.output<ReturnType<typeof crearEsquemaPropiedad>>
 type FormularioPropiedadEntrada = z.input<ReturnType<typeof crearEsquemaPropiedad>>
-const CAMPOS_PROPIEDAD = ['propietario_id', 'nombre', 'ubicacion', 'clasificacion', 'metros_cuadrados', 'infraestructura', 'estado', 'tipo_renta'] as const
+const CAMPOS_PROPIEDAD = ['propietario_id', 'predio', 'nombre', 'ubicacion', 'clasificacion', 'metros_cuadrados', 'infraestructura', 'estado', 'tipo_renta'] as const
 
 const esquemaEditarPropiedad = z.object({
   propietario_id: z.string().optional(),
+  predio: esquemaPredio,
   nombre: z.string().trim().min(1, 'El nombre es obligatorio'),
   ubicacion: z.string().trim().min(1, 'La ubicación es obligatoria'),
   clasificacion: z.string().min(1, 'Selecciona una clasificación'),
   metros_cuadrados: z.coerce.number({ message: 'Ingresa un número' }).positive('Debe ser mayor a 0'),
   infraestructura: z.string().optional(),
-  estado: z.enum(['rentada', 'libre', 'mantenimiento']),
+  estado: z.string().min(1, 'Elige el estado de la propiedad'),
 })
 
 type FormularioEditarPropiedad = z.output<typeof esquemaEditarPropiedad>
@@ -96,11 +109,13 @@ const esquemaModalidad = z.object({
 
 type FormularioModalidad = z.infer<typeof esquemaModalidad>
 
-const ETIQUETA_ESTADO: Record<Propiedad['estado'], { clase: string; texto: string }> = {
-  rentada: { clase: 'etiqueta--activo', texto: 'Rentada' },
-  libre: { clase: 'etiqueta--info', texto: 'Libre' },
-  mantenimiento: { clase: 'etiqueta--advertencia', texto: 'Mantenimiento' },
+// Color de los estados conocidos; los creados en «Estados» se muestran en gris.
+const CLASE_ESTADO: Record<string, string> = {
+  rentada: 'etiqueta--activo',
+  libre: 'etiqueta--info',
+  mantenimiento: 'etiqueta--advertencia',
 }
+const claseEstado = (estado: string) => CLASE_ESTADO[estado] ?? 'etiqueta--neutral'
 
 const POR_PAGINA = 8
 
@@ -118,6 +133,8 @@ export function Propiedades() {
   const busqueda = params.get('q') ?? ''
   const filtroTipoRenta = params.get('tipo_renta') ?? ''
   const filtroEstado = params.get('estado') ?? ''
+  // Activas / inactivas (baja lógica). Vacío = todas.
+  const filtroActiva = params.get('activa') ?? ''
   const paginaSolicitada = Math.max(1, Number(params.get('pagina')) || 1)
 
   function actualizarParam(clave: string, valor: string) {
@@ -141,20 +158,24 @@ export function Propiedades() {
     () =>
       api
         .get<Propiedad[]>('/propiedades', {
-          params: { ...(filtroTipoRenta && { tipo_renta: filtroTipoRenta }), ...(filtroEstado && { estado: filtroEstado }) },
+          params: {
+            ...(filtroTipoRenta && { tipo_renta: filtroTipoRenta }),
+            ...(filtroEstado && { estado: filtroEstado }),
+            ...(filtroActiva && { activa: filtroActiva }),
+          },
         })
         .then((r) => r.data),
-    [filtroTipoRenta, filtroEstado],
+    [filtroTipoRenta, filtroEstado, filtroActiva],
   )
   const propiedades = useMemo(() => consulta.datos ?? [], [consulta.datos])
 
   const filtradas = useMemo(() => {
     const termino = normalizar(busqueda.trim())
     if (!termino) return propiedades
-    return propiedades.filter((p) => normalizar(`${p.nombre} ${p.ubicacion}`).includes(termino))
+    return propiedades.filter((p) => normalizar(`${p.nombre} ${p.predio} ${p.ubicacion}`).includes(termino))
   }, [propiedades, busqueda])
 
-  const hayFiltros = !!(busqueda || filtroTipoRenta || filtroEstado)
+  const hayFiltros = !!(busqueda || filtroTipoRenta || filtroEstado || filtroActiva)
   const totalPaginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA))
   const pagina = Math.min(paginaSolicitada, totalPaginas)
   const itemsPagina = filtradas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
@@ -165,6 +186,7 @@ export function Propiedades() {
       rentadas: propiedades.filter((p) => p.estado === 'rentada').length,
       libres: propiedades.filter((p) => p.estado === 'libre').length,
       mantenimiento: propiedades.filter((p) => p.estado === 'mantenimiento').length,
+      inactivas: propiedades.filter((p) => !p.activa).length,
     }),
     [propiedades],
   )
@@ -235,6 +257,7 @@ export function Propiedades() {
     setErrorFormulario(null)
     reset({
       propietario_id: '',
+      predio: '',
       nombre: '',
       ubicacion: '',
       clasificacion: '',
@@ -399,6 +422,7 @@ export function Propiedades() {
     setErrorEditar(null)
     resetEditar({
       propietario_id: propiedad.propietario_id,
+      predio: propiedad.predio,
       nombre: propiedad.nombre,
       ubicacion: propiedad.ubicacion,
       clasificacion: propiedad.clasificacion,
@@ -419,7 +443,9 @@ export function Propiedades() {
       await consulta.recargar()
     } catch (error) {
       for (const [campo, mensaje] of Object.entries(camposError(error))) {
-        if (campo === 'nombre' || campo === 'propietario_id') setErrorCampoEditar(campo, { type: 'server', message: mensaje })
+        if (campo === 'nombre' || campo === 'predio' || campo === 'propietario_id' || campo === 'estado') {
+          setErrorCampoEditar(campo, { type: 'server', message: mensaje })
+        }
       }
       setErrorEditar(mensajeError(error, 'No se pudieron guardar los cambios.'))
     }
@@ -468,6 +494,37 @@ export function Propiedades() {
     }
   }
 
+  // ---------- Activar / desactivar (baja lógica) ----------
+  const [propiedadSituacion, setPropiedadSituacion] = useState<Propiedad | null>(null)
+  const [cambiandoSituacion, setCambiandoSituacion] = useState(false)
+  const [errorSituacion, setErrorSituacion] = useState<string | null>(null)
+
+  function pedirCambioSituacion(propiedad: Propiedad) {
+    setErrorSituacion(null)
+    setPropiedadSituacion(propiedad)
+  }
+
+  async function cambiarSituacion() {
+    if (!propiedadSituacion) return
+    const activa = !propiedadSituacion.activa
+    setCambiandoSituacion(true)
+    setErrorSituacion(null)
+    try {
+      await api.put(`/propiedades/${propiedadSituacion.id}`, { activa })
+      confirmar(`«${propiedadSituacion.nombre}» ahora está ${activa ? 'activa' : 'inactiva'}.`)
+      setPropiedadSituacion(null)
+      await consulta.recargar()
+    } catch (error) {
+      setErrorSituacion(mensajeError(error, 'No se pudo cambiar la situación de la propiedad.'))
+    } finally {
+      setCambiandoSituacion(false)
+    }
+  }
+
+  // Estados del catálogo que se pueden elegir: los activos y, al editar, el que ya tiene la propiedad.
+  const opcionesEstado = (actual?: string) =>
+    (catalogos?.estadoPropiedad ?? []).filter((opcion) => opcion.activo !== false || opcion.codigo === actual)
+
   return (
     <div className="pagina">
       <div className="encabezado-pagina">
@@ -504,6 +561,10 @@ export function Propiedades() {
             <span className="kpi__valor">{kpis.mantenimiento}</span>
             <span className="kpi__etiqueta">Mantenimiento</span>
           </div>
+          <div className="kpi">
+            <span className="kpi__valor">{kpis.inactivas}</span>
+            <span className="kpi__etiqueta">Inactivas</span>
+          </div>
         </div>
       )}
 
@@ -515,7 +576,7 @@ export function Propiedades() {
             <input
               id="buscar-propiedad"
               type="search"
-              placeholder="Nombre o ubicación"
+              placeholder="Nombre, predio o ubicación"
               value={busqueda}
               onChange={(e) => actualizarParam('q', e.target.value)}
               autoComplete="off"
@@ -537,9 +598,20 @@ export function Propiedades() {
           <label htmlFor="filtro-estado">Estado</label>
           <select id="filtro-estado" value={filtroEstado} onChange={(e) => actualizarParam('estado', e.target.value)}>
             <option value="">Todos</option>
-            <option value="rentada">Rentada</option>
-            <option value="libre">Libre</option>
-            <option value="mantenimiento">Mantenimiento</option>
+            {catalogos?.estadoPropiedad.map((opcion) => (
+              <option key={opcion.codigo} value={opcion.codigo}>
+                {opcion.etiqueta}
+                {opcion.activo === false ? ' (inactivo)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filtro">
+          <label htmlFor="filtro-activa">Situación</label>
+          <select id="filtro-activa" value={filtroActiva} onChange={(e) => actualizarParam('activa', e.target.value)}>
+            <option value="">Todas</option>
+            <option value="true">Activas</option>
+            <option value="false">Inactivas</option>
           </select>
         </div>
         {hayFiltros && (
@@ -560,7 +632,7 @@ export function Propiedades() {
       </div>
 
       {consulta.cargandoInicial ? (
-        <EsqueletoTabla columnas={sesionEsPropietario ? 5 : 6} />
+        <EsqueletoTabla columnas={sesionEsPropietario ? 6 : 7} />
       ) : consulta.error && !consulta.datos ? (
         <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />
       ) : (
@@ -587,7 +659,8 @@ export function Propiedades() {
               }
             >
               {busqueda ? `No encontramos «${busqueda}»` : 'No hay resultados'}
-              {filtroEstado ? ` con estado ${ETIQUETA_ESTADO[filtroEstado as Propiedad['estado']]?.texto.toLowerCase()}` : ''}
+              {filtroEstado ? ` con estado ${etiquetaCatalogo(catalogos?.estadoPropiedad, filtroEstado).toLowerCase()}` : ''}
+              {filtroActiva ? ` entre las ${filtroActiva === 'true' ? 'activas' : 'inactivas'}` : ''}
               {filtroTipoRenta ? ` y renta ${etiquetaCatalogo(catalogos?.tipoRenta, filtroTipoRenta).toLowerCase()}` : ''}.
             </EstadoVacio>
           ) : (
@@ -597,6 +670,9 @@ export function Propiedades() {
                 <thead>
                   <tr>
                     <th scope="col">Nombre</th>
+                    <th scope="col" className="col-secundaria">
+                      Predio
+                    </th>
                     {!sesionEsPropietario && (
                       <th scope="col" className="col-secundaria">
                         Propietario
@@ -623,7 +699,9 @@ export function Propiedades() {
                     <tr key={propiedad.id}>
                       <td>
                         <strong className="celda-principal">{propiedad.nombre}</strong>
-                        <span className="celda-detalle-movil">{propiedad.ubicacion}</span>
+                        <span className="celda-detalle-movil">
+                          Predio {propiedad.predio} · {propiedad.ubicacion}
+                        </span>
                         {/* Quién administra cada inmueble (contrato de administración vigente). */}
                         {propiedad.administrador_nombre && (
                           <span className="celda-detalle">
@@ -636,15 +714,17 @@ export function Propiedades() {
                           </span>
                         )}
                       </td>
+                      <td className="col-secundaria">{propiedad.predio}</td>
                       {!sesionEsPropietario && <td className="col-secundaria">{propiedad.propietario_nombre}</td>}
                       <td className="col-secundaria">{propiedad.ubicacion}</td>
                       <td className="col-secundaria">{etiquetaCatalogo(catalogos?.clasificacion, propiedad.clasificacion)}</td>
                       <td className="col-secundaria cifra">{Number(propiedad.metros_cuadrados).toLocaleString('es-EC')}</td>
                       <td>{etiquetaCatalogo(catalogos?.tipoRenta, propiedad.tipo_renta)}</td>
                       <td>
-                        <span className={`etiqueta ${ETIQUETA_ESTADO[propiedad.estado].clase}`}>
-                          {ETIQUETA_ESTADO[propiedad.estado].texto}
+                        <span className={`etiqueta ${claseEstado(propiedad.estado)}`}>
+                          {etiquetaCatalogo(catalogos?.estadoPropiedad, propiedad.estado)}
                         </span>
+                        {!propiedad.activa && <span className="etiqueta etiqueta--inactivo">Inactiva</span>}
                       </td>
                       <td className="celda-acciones">
                         <div className="acciones-en-linea">
@@ -654,6 +734,10 @@ export function Propiedades() {
                           <button type="button" className="boton-secundario boton-pequeno" onClick={() => abrirModalidad(propiedad)}>
                             Cambiar modalidad<span className="sr-only"> de {propiedad.nombre}</span>
                           </button>
+                          <button type="button" className="boton-secundario boton-pequeno" onClick={() => pedirCambioSituacion(propiedad)}>
+                            {propiedad.activa ? 'Desactivar' : 'Activar'}
+                            <span className="sr-only"> {propiedad.nombre}</span>
+                          </button>
                         </div>
                         <div className="acciones-en-menu">
                           <MenuAcciones
@@ -661,6 +745,7 @@ export function Propiedades() {
                             acciones={[
                               { etiqueta: 'Editar', onClick: () => abrirEditar(propiedad) },
                               { etiqueta: 'Cambiar modalidad', onClick: () => abrirModalidad(propiedad) },
+                              { etiqueta: propiedad.activa ? 'Desactivar' : 'Activar', onClick: () => pedirCambioSituacion(propiedad) },
                             ]}
                           />
                         </div>
@@ -745,10 +830,26 @@ export function Propiedades() {
                   )}
                 </div>
               )}
-              <div className="campo">
-                <label htmlFor="nombre">Nombre *</label>
-                <input {...propsCampo('nombre', errors.nombre)} {...register('nombre')} />
-                <ErrorCampo id="nombre" error={errors.nombre} />
+              <div className="rejilla-formulario">
+                <div className="campo">
+                  <label htmlFor="predio">Número de predio *</label>
+                  <input
+                    {...propsCampo('predio', errors.predio)}
+                    aria-describedby={errors.predio ? 'predio-error' : 'predio-ayuda'}
+                    autoComplete="off"
+                    placeholder="0101-001-001"
+                    {...register('predio')}
+                  />
+                  <p className="campo-ayuda" id="predio-ayuda">
+                    Clave catastral: identifica al inmueble y no se puede repetir.
+                  </p>
+                  <ErrorCampo id="predio" error={errors.predio} />
+                </div>
+                <div className="campo">
+                  <label htmlFor="nombre">Nombre *</label>
+                  <input {...propsCampo('nombre', errors.nombre)} {...register('nombre')} />
+                  <ErrorCampo id="nombre" error={errors.nombre} />
+                </div>
               </div>
               <div className="campo">
                 <label htmlFor="ubicacion">Ubicación *</label>
@@ -788,11 +889,18 @@ export function Propiedades() {
               <div className="rejilla-formulario">
                 <div className="campo">
                   <label htmlFor="estado">Estado *</label>
-                  <select id="estado" aria-describedby={estadoSeleccionado === 'libre' && puedeRegistrarContratos ? 'estado-ayuda' : undefined} {...register('estado')}>
-                    <option value="libre">Libre</option>
-                    <option value="rentada">Rentada</option>
-                    <option value="mantenimiento">Mantenimiento</option>
+                  <select
+                    {...propsCampo('estado', errors.estado)}
+                    aria-describedby={errors.estado ? 'estado-error' : estadoSeleccionado === 'libre' && puedeRegistrarContratos ? 'estado-ayuda' : undefined}
+                    {...register('estado')}
+                  >
+                    {opcionesEstado().map((opcion) => (
+                      <option key={opcion.codigo} value={opcion.codigo}>
+                        {opcion.etiqueta}
+                      </option>
+                    ))}
                   </select>
+                  <ErrorCampo id="estado" error={errors.estado} />
                   {estadoSeleccionado === 'libre' && puedeRegistrarContratos && (
                     <p className="campo-ayuda" id="estado-ayuda">
                       Una propiedad libre se guarda sin contrato.
@@ -907,10 +1015,17 @@ export function Propiedades() {
                 <ErrorCampo id="editar_propietario_id" error={errorsEditar.propietario_id} />
               </div>
             )}
-            <div className="campo">
-              <label htmlFor="editar_nombre">Nombre *</label>
-              <input {...propsCampo('editar_nombre', errorsEditar.nombre)} {...registrarEditar('nombre')} />
-              <ErrorCampo id="editar_nombre" error={errorsEditar.nombre} />
+            <div className="rejilla-formulario">
+              <div className="campo">
+                <label htmlFor="editar_predio">Número de predio *</label>
+                <input {...propsCampo('editar_predio', errorsEditar.predio)} autoComplete="off" {...registrarEditar('predio')} />
+                <ErrorCampo id="editar_predio" error={errorsEditar.predio} />
+              </div>
+              <div className="campo">
+                <label htmlFor="editar_nombre">Nombre *</label>
+                <input {...propsCampo('editar_nombre', errorsEditar.nombre)} {...registrarEditar('nombre')} />
+                <ErrorCampo id="editar_nombre" error={errorsEditar.nombre} />
+              </div>
             </div>
             <div className="campo">
               <label htmlFor="editar_ubicacion">Ubicación *</label>
@@ -946,11 +1061,19 @@ export function Propiedades() {
             </div>
             <div className="campo">
               <label htmlFor="editar_estado">Estado *</label>
-              <select id="editar_estado" aria-describedby={propiedadEditar.tipo_renta ? 'editar_estado-ayuda' : undefined} {...registrarEditar('estado')}>
-                <option value="libre">Libre</option>
-                <option value="rentada">Rentada</option>
-                <option value="mantenimiento">Mantenimiento</option>
+              <select
+                {...propsCampo('editar_estado', errorsEditar.estado)}
+                aria-describedby={errorsEditar.estado ? 'editar_estado-error' : propiedadEditar.tipo_renta ? 'editar_estado-ayuda' : undefined}
+                {...registrarEditar('estado')}
+              >
+                {opcionesEstado(propiedadEditar.estado).map((opcion) => (
+                  <option key={opcion.codigo} value={opcion.codigo}>
+                    {opcion.etiqueta}
+                    {opcion.activo === false ? ' (inactivo)' : ''}
+                  </option>
+                ))}
               </select>
+              <ErrorCampo id="editar_estado" error={errorsEditar.estado} />
               {propiedadEditar.tipo_renta && (
                 <p className="campo-ayuda" id="editar_estado-ayuda">
                   Modalidad actual: {etiquetaCatalogo(catalogos?.tipoRenta, propiedadEditar.tipo_renta)}. Para cambiarla usa «Cambiar modalidad».
@@ -974,6 +1097,30 @@ export function Propiedades() {
             </div>
           </form>
         </Dialogo>
+      )}
+
+      {propiedadSituacion && (
+        <Confirmacion
+          titulo={propiedadSituacion.activa ? '¿Desactivar esta propiedad?' : '¿Activar esta propiedad?'}
+          textoConfirmar={propiedadSituacion.activa ? 'Desactivar' : 'Activar'}
+          peligro={propiedadSituacion.activa}
+          procesando={cambiandoSituacion}
+          error={errorSituacion}
+          onConfirmar={cambiarSituacion}
+          onCancelar={() => setPropiedadSituacion(null)}
+        >
+          <p>
+            <strong>{propiedadSituacion.nombre}</strong> (predio {propiedadSituacion.predio}).
+          </p>
+          {propiedadSituacion.activa ? (
+            <p>
+              No se borra nada: sus contratos, inventario, movimientos e informes se conservan y siguen visibles. Mientras esté
+              inactiva no se le podrán registrar contratos, bienes, movimientos ni informes nuevos.
+            </p>
+          ) : (
+            <p>Volverá a admitir contratos, bienes, movimientos e informes nuevos.</p>
+          )}
+        </Confirmacion>
       )}
 
       {propiedadModalidad && (

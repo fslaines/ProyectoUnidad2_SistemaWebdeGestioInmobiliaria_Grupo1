@@ -5,6 +5,7 @@ import { rutasAdministradores } from './modules/administradores/routes.js'
 import { rutasAuth } from './modules/auth/routes.js'
 import { rutasCatalogos } from './modules/catalogos/routes.js'
 import { rutasCierre } from './modules/cierre/routes.js'
+import { rutasEstados } from './modules/estados/routes.js'
 import { rutasAlertas, rutasContratos } from './modules/contratos/routes.js'
 import { rutasInformes } from './modules/informes/routes.js'
 import { rutasInventario } from './modules/inventario/routes.js'
@@ -37,6 +38,7 @@ app.use('/api/auth', rutasAuth)
 app.use('/api/usuarios', rutasUsuarios)
 app.use('/api/roles', rutasRoles)
 app.use('/api/catalogos', rutasCatalogos)
+app.use('/api/estados', rutasEstados)
 app.use('/api/propiedades', rutasPropiedades)
 app.use('/api/contratos', rutasContratos)
 app.use('/api/administradores', rutasAdministradores)

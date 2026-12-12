@@ -1,10 +1,28 @@
 -- CasaControl · Modelo físico v3 (18 tablas)
 -- RF/RN del SRS v1.0 · ver referencias en los comentarios de cada tabla
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- Claves primarias cortas y legibles: prefijo de 3 letras + correlativo (USU-0001, PRO-0012, ...).
+-- Reemplazan a los UUID de 36 caracteres; el correlativo crece a más dígitos si pasa de 9999.
+CREATE DOMAIN id_corto AS VARCHAR(12);
+
+CREATE FUNCTION nuevo_id(prefijo TEXT, n BIGINT) RETURNS TEXT
+    LANGUAGE sql IMMUTABLE AS $$ SELECT prefijo || '-' || LPAD(n::text, GREATEST(4, LENGTH(n::text)), '0') $$;
+
+CREATE SEQUENCE seq_usuario;
+CREATE SEQUENCE seq_propiedad;
+CREATE SEQUENCE seq_historial_modalidad;
+CREATE SEQUENCE seq_administrador_propiedad;
+CREATE SEQUENCE seq_inquilino;
+CREATE SEQUENCE seq_contrato;
+CREATE SEQUENCE seq_bien_inventario;
+CREATE SEQUENCE seq_informe_mensual;
+CREATE SEQUENCE seq_reserva_informe;
+CREATE SEQUENCE seq_novedad_mensual;
+CREATE SEQUENCE seq_movimiento;
+CREATE SEQUENCE seq_historial_movimiento;
+CREATE SEQUENCE seq_cierre_mes;
 
 CREATE TYPE rol_usuario      AS ENUM ('propietario', 'administrador', 'asistente'); -- CR-01
-CREATE TYPE estado_propiedad AS ENUM ('rentada', 'libre', 'mantenimiento');
 CREATE TYPE estado_contrato  AS ENUM ('vigente', 'vencido', 'terminado');
 CREATE TYPE tipo_movimiento  AS ENUM ('ingreso', 'egreso');
 CREATE TYPE estado_cierre    AS ENUM ('abierto', 'en_revision', 'cerrado');
@@ -29,11 +47,28 @@ CREATE TABLE catalogo_tipo_contrato (
     orden   SMALLINT NOT NULL DEFAULT 0
 );
 
-CREATE TABLE catalogo_estado_bien (
-    codigo  VARCHAR(40) PRIMARY KEY,
+-- Estados editables desde la pantalla «Estados»: no se borran, se activan o desactivan.
+-- Un estado inactivo ya no se ofrece en los formularios, pero los registros que lo usan lo conservan.
+-- sistema = TRUE: lo usa la lógica de la aplicación (p. ej. «libre», «dado_de_baja»); se puede
+-- renombrar pero no desactivar.
+CREATE TABLE catalogo_estado_propiedad (
+    codigo   VARCHAR(40) PRIMARY KEY,
     etiqueta VARCHAR(80) NOT NULL,
-    orden   SMALLINT NOT NULL DEFAULT 0
+    orden    SMALLINT NOT NULL DEFAULT 0,
+    activo   BOOLEAN  NOT NULL DEFAULT TRUE,
+    sistema  BOOLEAN  NOT NULL DEFAULT FALSE
 );
+
+CREATE TABLE catalogo_estado_bien (
+    codigo   VARCHAR(40) PRIMARY KEY,
+    etiqueta VARCHAR(80) NOT NULL,
+    orden    SMALLINT NOT NULL DEFAULT 0,
+    activo   BOOLEAN  NOT NULL DEFAULT TRUE,
+    sistema  BOOLEAN  NOT NULL DEFAULT FALSE
+);
+
+CREATE UNIQUE INDEX uq_estado_propiedad_etiqueta ON catalogo_estado_propiedad (LOWER(BTRIM(etiqueta)));
+CREATE UNIQUE INDEX uq_estado_bien_etiqueta ON catalogo_estado_bien (LOWER(BTRIM(etiqueta)));
 
 CREATE TABLE catalogo_categoria_movimiento (
     codigo  VARCHAR(40) PRIMARY KEY,
@@ -52,7 +87,7 @@ CREATE TABLE catalogo_tipo_novedad (
 -- 2. Usuarios y permisos (RF-05, RF-06, RN-10)
 
 CREATE TABLE usuario (
-    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id             id_corto PRIMARY KEY DEFAULT nuevo_id('USU', nextval('seq_usuario')),
     nombre         VARCHAR(120) NOT NULL,
     email          VARCHAR(160) NOT NULL UNIQUE,
     password_hash  VARCHAR(255) NOT NULL,
@@ -78,17 +113,21 @@ CREATE TABLE permisos_rol (
 -- 3. Propiedades y modalidad (RF-01..04, RF-30, RN-07, RN-11, RN-15)
 
 CREATE TABLE propiedad (
-    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propietario_id   UUID NOT NULL REFERENCES usuario(id) ON DELETE RESTRICT,
-    administrador_id UUID REFERENCES usuario(id) ON DELETE RESTRICT,
+    id               id_corto PRIMARY KEY DEFAULT nuevo_id('PRO', nextval('seq_propiedad')),
+    propietario_id   id_corto NOT NULL REFERENCES usuario(id) ON DELETE RESTRICT,
+    administrador_id id_corto REFERENCES usuario(id) ON DELETE RESTRICT,
+    -- Número de predio (catastral): distingue al inmueble; no puede repetirse (ver uq_propiedad_predio)
+    predio           VARCHAR(30)   NOT NULL CHECK (BTRIM(predio) <> ''),
     nombre           VARCHAR(120)  NOT NULL,
     ubicacion        VARCHAR(255)  NOT NULL,
     clasificacion    VARCHAR(40)   NOT NULL REFERENCES catalogo_clasificacion(codigo),
     metros_cuadrados NUMERIC(10,2) NOT NULL CHECK (metros_cuadrados > 0),
     infraestructura  TEXT,
     tipo_renta       VARCHAR(40) REFERENCES catalogo_tipo_renta(codigo),
-    estado           estado_propiedad NOT NULL DEFAULT 'libre',
-    creado_en        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    estado           VARCHAR(40) NOT NULL DEFAULT 'libre' REFERENCES catalogo_estado_propiedad(codigo),
+    -- Baja lógica: una propiedad inactiva sigue con su historial, pero no admite registros nuevos
+    activa           BOOLEAN NOT NULL DEFAULT TRUE,
+    creado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- Una propiedad rentada debe indicar su tipo de renta (RN-07)
     CONSTRAINT ck_renta_si_rentada
         CHECK (estado <> 'rentada' OR tipo_renta IS NOT NULL)
@@ -96,8 +135,8 @@ CREATE TABLE propiedad (
 
 -- Historial de modalidad (RN-15, PD-02): un solo período abierto (hasta IS NULL) por propiedad
 CREATE TABLE historial_modalidad (
-    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propiedad_id UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
+    id           id_corto PRIMARY KEY DEFAULT nuevo_id('HMO', nextval('seq_historial_modalidad')),
+    propiedad_id id_corto NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
     tipo_renta   VARCHAR(40) NOT NULL REFERENCES catalogo_tipo_renta(codigo),
     desde        DATE NOT NULL,
     hasta        DATE,
@@ -108,14 +147,14 @@ CREATE TABLE historial_modalidad (
 -- No es usuario del sistema ni recibe permisos; la excepción es el propio dueño
 -- (usuario_id = propietario_id), que puede administrar sus inmuebles. Ver db/migraciones/001.
 CREATE TABLE administrador_propiedad (
-    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propietario_id UUID NOT NULL REFERENCES usuario(id) ON DELETE RESTRICT,
-    usuario_id     UUID REFERENCES usuario(id) ON DELETE RESTRICT,
+    id             id_corto PRIMARY KEY DEFAULT nuevo_id('ADM', nextval('seq_administrador_propiedad')),
+    propietario_id id_corto NOT NULL REFERENCES usuario(id) ON DELETE RESTRICT,
+    usuario_id     id_corto REFERENCES usuario(id) ON DELETE RESTRICT,
     nombre         VARCHAR(120) NOT NULL,
     cedula         VARCHAR(20),
     telefono       VARCHAR(30),
     email          VARCHAR(160),
-    registrado_por UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    registrado_por id_corto REFERENCES usuario(id) ON DELETE SET NULL,
     creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_administrador_usuario UNIQUE (propietario_id, usuario_id),
     CONSTRAINT ck_administrador_usuario_es_propietario
@@ -129,7 +168,7 @@ CREATE UNIQUE INDEX uq_administrador_cedula
 
 -- Arrendatario de renta tradicional o anticresis (ST-05); no es usuario del sistema
 CREATE TABLE inquilino (
-    id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id        id_corto PRIMARY KEY DEFAULT nuevo_id('INQ', nextval('seq_inquilino')),
     nombre    VARCHAR(120) NOT NULL,
     cedula    VARCHAR(20),
     telefono  VARCHAR(30),
@@ -138,9 +177,9 @@ CREATE TABLE inquilino (
 );
 
 CREATE TABLE contrato (
-    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propiedad_id        UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
-    inquilino_id        UUID REFERENCES inquilino(id) ON DELETE RESTRICT, -- NULL en contratos de administración
+    id                  id_corto PRIMARY KEY DEFAULT nuevo_id('CON', nextval('seq_contrato')),
+    propiedad_id        id_corto NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
+    inquilino_id        id_corto REFERENCES inquilino(id) ON DELETE RESTRICT, -- NULL en contratos de administración
     tipo                VARCHAR(40) NOT NULL REFERENCES catalogo_tipo_contrato(codigo),
     fecha_firma         DATE NOT NULL,
     fecha_inicio        DATE NOT NULL,
@@ -150,9 +189,9 @@ CREATE TABLE contrato (
     dias_aviso          INTEGER CHECK (dias_aviso IS NULL OR dias_aviso >= 0), -- RF-29, CR-03
     estado              estado_contrato NOT NULL DEFAULT 'vigente',
     ruta_pdf            VARCHAR(500) NOT NULL,
-    subido_por          UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    subido_por          id_corto REFERENCES usuario(id) ON DELETE SET NULL,
     -- Persona a cargo en los contratos de administración (la API lo exige en los nuevos)
-    administrador_propiedad_id UUID REFERENCES administrador_propiedad(id) ON DELETE RESTRICT,
+    administrador_propiedad_id id_corto REFERENCES administrador_propiedad(id) ON DELETE RESTRICT,
     creado_en           TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT ck_fechas_contrato
         CHECK (fecha_inicio >= fecha_firma AND fecha_vencimiento >= fecha_inicio),
@@ -167,8 +206,8 @@ CREATE TABLE contrato (
 -- 5. Inventario (RF-10..12, RF-31, RN-09, RN-20)
 
 CREATE TABLE bien_inventario (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propiedad_id    UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
+    id              id_corto PRIMARY KEY DEFAULT nuevo_id('BIE', nextval('seq_bien_inventario')),
+    propiedad_id    id_corto NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
     codigo          VARCHAR(20)  NOT NULL, -- lo genera tr_bien_codigo
     descripcion     VARCHAR(255) NOT NULL,
     categoria       VARCHAR(80)  NOT NULL,
@@ -181,7 +220,7 @@ CREATE TABLE bien_inventario (
 );
 
 -- Código legible de cada bien, generado a partir de sus datos: 3 letras de la categoría + correlativo
--- dentro de la propiedad (p. ej. ELE-001, MUE-002). La clave primaria sigue siendo el UUID.
+-- dentro de la propiedad (p. ej. ELE-001, MUE-002). La clave primaria es el id corto (BIE-0001).
 CREATE FUNCTION prefijo_bien(categoria TEXT) RETURNS TEXT
     LANGUAGE sql IMMUTABLE AS $$
     SELECT COALESCE(NULLIF(LEFT(REGEXP_REPLACE(
@@ -214,8 +253,8 @@ CREATE FUNCTION calcular_comision(base NUMERIC, porcentaje NUMERIC) RETURNS NUME
     LANGUAGE sql IMMUTABLE AS $$ SELECT ROUND(base * porcentaje / 100, 2) $$;
 
 CREATE TABLE informe_mensual (
-    id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propiedad_id         UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
+    id                   id_corto PRIMARY KEY DEFAULT nuevo_id('INF', nextval('seq_informe_mensual')),
+    propiedad_id         id_corto NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
     mes                  DATE NOT NULL CHECK (EXTRACT(DAY FROM mes) = 1), -- siempre el día 1
     ingreso_bruto        NUMERIC(12,2) NOT NULL CHECK (ingreso_bruto >= 0),
     porcentaje_aplicado  NUMERIC(5,2)  NOT NULL,
@@ -224,8 +263,8 @@ CREATE TABLE informe_mensual (
                          (calcular_comision(ingreso_bruto, porcentaje_aplicado)) STORED,
     origen               VARCHAR(10) NOT NULL DEFAULT 'pdf' CHECK (origen IN ('pdf', 'api')),
     ruta_pdf             VARCHAR(500) NOT NULL,
-    subido_por           UUID REFERENCES usuario(id) ON DELETE SET NULL,
-    contrato_id          UUID REFERENCES contrato(id) ON DELETE RESTRICT, -- contrato de administración liquidado
+    subido_por           id_corto REFERENCES usuario(id) ON DELETE SET NULL,
+    contrato_id          id_corto REFERENCES contrato(id) ON DELETE RESTRICT, -- contrato de administración liquidado
     dias_disponibles     SMALLINT, -- días abiertos del mes (estadísticas de ocupación)
     creado_en            TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (propiedad_id, mes),
@@ -235,8 +274,8 @@ CREATE TABLE informe_mensual (
 
 -- Detalle por reserva (formato «Informe detallado» de renta temporal)
 CREATE TABLE reserva_informe (
-    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    informe_id          UUID NOT NULL REFERENCES informe_mensual(id) ON DELETE CASCADE,
+    id                  id_corto PRIMARY KEY DEFAULT nuevo_id('RES', nextval('seq_reserva_informe')),
+    informe_id          id_corto NOT NULL REFERENCES informe_mensual(id) ON DELETE CASCADE,
     codigo              VARCHAR(40) NOT NULL,
     fecha_inicio        DATE NOT NULL,
     fecha_fin           DATE NOT NULL,
@@ -254,9 +293,9 @@ CREATE TABLE reserva_informe (
 );
 
 CREATE TABLE novedad_mensual (
-    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propiedad_id UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
-    bien_id      UUID REFERENCES bien_inventario(id) ON DELETE SET NULL,
+    id           id_corto PRIMARY KEY DEFAULT nuevo_id('NOV', nextval('seq_novedad_mensual')),
+    propiedad_id id_corto NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
+    bien_id      id_corto REFERENCES bien_inventario(id) ON DELETE SET NULL,
     mes          DATE NOT NULL CHECK (EXTRACT(DAY FROM mes) = 1),
     tipo         VARCHAR(40) NOT NULL REFERENCES catalogo_tipo_novedad(codigo),
     descripcion  TEXT NOT NULL,
@@ -266,17 +305,17 @@ CREATE TABLE novedad_mensual (
 -- 7. Movimientos (RF-18..20, RN-22) y su historial de cambios
 
 CREATE TABLE movimiento (
-    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propiedad_id   UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
+    id             id_corto PRIMARY KEY DEFAULT nuevo_id('MOV', nextval('seq_movimiento')),
+    propiedad_id   id_corto NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
     tipo           tipo_movimiento NOT NULL,
     categoria      VARCHAR(40) NOT NULL REFERENCES catalogo_categoria_movimiento(codigo),
     fecha          DATE NOT NULL,
     valor          NUMERIC(12,2) NOT NULL CHECK (valor > 0),
     descripcion    TEXT,
-    registrado_por UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    registrado_por id_corto REFERENCES usuario(id) ON DELETE SET NULL,
     -- Parte del cobro que el cliente depositó directamente al administrador (no es otro ingreso)
     monto_recibido_administrador NUMERIC(12,2) NOT NULL DEFAULT 0,
-    contrato_id    UUID REFERENCES contrato(id) ON DELETE RESTRICT, -- contrato de administración del cobro
+    contrato_id    id_corto REFERENCES contrato(id) ON DELETE RESTRICT, -- contrato de administración del cobro
     creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT ck_recibido_administrador CHECK (
         monto_recibido_administrador >= 0
@@ -286,22 +325,22 @@ CREATE TABLE movimiento (
 
 -- Cada PUT a /api/movimientos/:id guarda aquí el valor anterior y el nuevo (misma transacción)
 CREATE TABLE historial_movimiento (
-    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    movimiento_id  UUID NOT NULL REFERENCES movimiento(id) ON DELETE CASCADE,
+    id             id_corto PRIMARY KEY DEFAULT nuevo_id('HMV', nextval('seq_historial_movimiento')),
+    movimiento_id  id_corto NOT NULL REFERENCES movimiento(id) ON DELETE CASCADE,
     valor_anterior NUMERIC(12,2) NOT NULL,
     valor_nuevo    NUMERIC(12,2) NOT NULL,
-    modificado_por UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    modificado_por id_corto REFERENCES usuario(id) ON DELETE SET NULL,
     modificado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 8. Cierre de mes (RF-24..26, RN-08, RN-16)
 
 CREATE TABLE cierre_mes (
-    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    propiedad_id  UUID NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
+    id            id_corto PRIMARY KEY DEFAULT nuevo_id('CIE', nextval('seq_cierre_mes')),
+    propiedad_id  id_corto NOT NULL REFERENCES propiedad(id) ON DELETE RESTRICT,
     mes           DATE NOT NULL CHECK (EXTRACT(DAY FROM mes) = 1),
     estado        estado_cierre NOT NULL DEFAULT 'abierto',
-    ejecutado_por UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    ejecutado_por id_corto REFERENCES usuario(id) ON DELETE SET NULL,
     cerrado_en    TIMESTAMPTZ,
     resumen       JSONB,  -- resumen consolidado guardado al cerrar (RF-24)
     UNIQUE (propiedad_id, mes),
@@ -312,8 +351,10 @@ CREATE TABLE cierre_mes (
 -- Índices
 
 CREATE INDEX ix_propiedad_propietario ON propiedad(propietario_id);
--- Un propietario no puede tener dos propiedades con el mismo nombre (sin distinguir mayúsculas ni espacios).
-CREATE UNIQUE INDEX uq_propiedad_nombre ON propiedad (propietario_id, LOWER(BTRIM(nombre)));
+-- No puede haber dos propiedades con el mismo nombre ni con el mismo predio
+-- (sin distinguir mayúsculas ni espacios al inicio o al final).
+CREATE UNIQUE INDEX uq_propiedad_nombre ON propiedad (LOWER(BTRIM(nombre)));
+CREATE UNIQUE INDEX uq_propiedad_predio ON propiedad (UPPER(BTRIM(predio)));
 CREATE INDEX ix_propiedad_administrador ON propiedad(administrador_id);
 CREATE INDEX ix_contrato_propiedad ON contrato(propiedad_id);
 CREATE INDEX ix_contrato_inquilino ON contrato(inquilino_id);
@@ -334,7 +375,7 @@ CREATE FUNCTION fila_en_mes_cerrado(fila JSONB) RETURNS BOOLEAN AS $$
         SELECT 1
         FROM cierre_mes c
         WHERE c.estado = 'cerrado'
-          AND c.propiedad_id = (fila->>'propiedad_id')::uuid
+          AND c.propiedad_id = (fila->>'propiedad_id')
           AND c.mes = COALESCE(
                 (fila->>'mes')::date,
                 date_trunc('month', (fila->>'fecha')::date)::date)

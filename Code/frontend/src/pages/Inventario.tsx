@@ -10,6 +10,7 @@ import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
 import { MenuAcciones } from '../components/MenuAcciones'
+import { SelectorPropiedad } from '../components/SelectorPropiedad'
 import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
@@ -67,6 +68,9 @@ export function Inventario() {
   const [modalAbierto, setModalAbierto] = useState(false)
   const [bienEdicion, setBienEdicion] = useState<Bien | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
+  // Propiedad a la que se agrega el bien nuevo (por defecto, la que se está viendo).
+  const [propiedadAlta, setPropiedadAlta] = useState('')
+  const [errorPropiedadAlta, setErrorPropiedadAlta] = useState<string | null>(null)
   const [bienBaja, setBienBaja] = useState<Bien | null>(null)
   const [procesandoBaja, setProcesandoBaja] = useState(false)
   const [errorBaja, setErrorBaja] = useState<string | null>(null)
@@ -80,10 +84,15 @@ export function Inventario() {
     formState: { errors, isSubmitting },
   } = useForm<FormularioBienEntrada, unknown, FormularioBien>({ resolver: zodResolver(esquemaBien) })
 
+  const propiedadActual = opciones.datos?.find((p) => p.id === propiedadId)
+
   function abrirAlta() {
     setBienEdicion(null)
     setErrorFormulario(null)
-    reset({ descripcion: '', categoria: '', cantidad: 1, precio_unitario: undefined, estado: catalogos?.estadoBien[0]?.codigo ?? 'nuevo', observaciones: '' })
+    setErrorPropiedadAlta(null)
+    setPropiedadAlta(propiedadActual?.activa ? propiedadId : '')
+    const estadoInicial = catalogos?.estadoBien.find((e) => e.activo !== false)?.codigo ?? 'nuevo'
+    reset({ descripcion: '', categoria: '', cantidad: 1, precio_unitario: undefined, estado: estadoInicial, observaciones: '' })
     setModalAbierto(true)
   }
 
@@ -103,11 +112,21 @@ export function Inventario() {
 
   async function guardarBien(datos: FormularioBien) {
     setErrorFormulario(null)
+    if (!bienEdicion && !propiedadAlta) {
+      setErrorPropiedadAlta('Elige a qué propiedad pertenece el bien.')
+      return
+    }
     try {
       if (bienEdicion) await api.put(`/inventario/${bienEdicion.id}`, datos)
-      else await api.post(`/inventario/propiedad/${propiedadId}`, datos)
+      else await api.post(`/inventario/propiedad/${propiedadAlta}`, datos)
       setModalAbierto(false)
-      confirmar(bienEdicion ? `Cambios de «${datos.descripcion}» guardados.` : `«${datos.descripcion}» agregado al inventario de ${propiedadNombre}.`)
+      const nombreDestino = opciones.datos?.find((p) => p.id === propiedadAlta)?.nombre ?? propiedadNombre
+      confirmar(bienEdicion ? `Cambios de «${datos.descripcion}» guardados.` : `«${datos.descripcion}» agregado al inventario de ${nombreDestino}.`)
+      // Tras el alta se muestra el inventario de la propiedad elegida.
+      if (!bienEdicion && propiedadAlta !== propiedadId) {
+        setParams({ propiedad: propiedadAlta }, { replace: true })
+        return
+      }
       await consulta.recargar()
     } catch (error) {
       // El formulario conserva lo escrito para corregir y reintentar.
@@ -168,7 +187,7 @@ export function Inventario() {
           <button type="button" className="boton-secundario" onClick={descargarActa} disabled={!propiedadId || descargando} aria-busy={descargando}>
             {descargando ? 'Generando acta…' : 'Descargar acta'}
           </button>
-          <button type="button" onClick={abrirAlta} disabled={!propiedadId}>
+          <button type="button" onClick={abrirAlta} disabled={!opciones.datos.some((p) => p.activa)}>
             <Icono nombre="mas" /> Nuevo bien
           </button>
         </div>
@@ -182,20 +201,14 @@ export function Inventario() {
       )}
 
       <div className="filtros">
-        <div className="filtro">
-          <label htmlFor="inv-propiedad">Propiedad</label>
-          <select
-            id="inv-propiedad"
-            value={propiedadId}
-            onChange={(e) => setParams({ propiedad: e.target.value }, { replace: true })}
-          >
-            {opciones.datos.map((propiedad) => (
-              <option key={propiedad.id} value={propiedad.id}>
-                {propiedad.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectorPropiedad
+          id="inv-propiedad"
+          etiqueta="Propiedad"
+          className="filtro filtro--propiedad"
+          propiedades={opciones.datos}
+          valor={propiedadId}
+          onCambio={(id) => setParams({ propiedad: id }, { replace: true })}
+        />
         <IndicadorActualizando activo={consulta.actualizando} />
       </div>
 
@@ -203,6 +216,9 @@ export function Inventario() {
         <h2 className="titulo-seccion" id="inv-totales">
           Inventario de {propiedadNombre}
         </h2>
+        {propiedadActual && !propiedadActual.activa && (
+          <p className="alerta alerta--info">Esta propiedad está inactiva: puedes ver su inventario, pero no agregarle bienes nuevos.</p>
+        )}
         <div className="kpis">
           <div className="kpi">
             <span className="kpi__etiqueta">Valor total (bienes activos)</span>
@@ -223,7 +239,7 @@ export function Inventario() {
         <EstadoVacio
           titulo="Sin bienes registrados"
           accion={
-            <button type="button" onClick={abrirAlta}>
+            <button type="button" onClick={abrirAlta} disabled={!propiedadActual?.activa}>
               Registrar el primer bien
             </button>
           }
@@ -332,11 +348,25 @@ export function Inventario() {
       {modalAbierto && (
         <Dialogo
           titulo={bienEdicion ? `Editar bien — ${bienEdicion.descripcion}` : 'Nuevo bien'}
-          descripcion={propiedadNombre}
+          descripcion={bienEdicion ? propiedadNombre : undefined}
           onCerrar={() => setModalAbierto(false)}
           bloqueado={isSubmitting}
         >
           <form onSubmit={handleSubmit(guardarBien)} noValidate>
+            {!bienEdicion && (
+              <SelectorPropiedad
+                id="bien-propiedad"
+                etiqueta="Propiedad *"
+                propiedades={opciones.datos}
+                valor={propiedadAlta}
+                bloquearInactivas
+                onCambio={(id) => {
+                  setPropiedadAlta(id)
+                  setErrorPropiedadAlta(null)
+                }}
+                error={errorPropiedadAlta ?? undefined}
+              />
+            )}
             <div className="campo">
               <label htmlFor="descripcion">Descripción *</label>
               <input {...propsCampo('descripcion', errors.descripcion)} {...register('descripcion')} />
@@ -369,7 +399,8 @@ export function Inventario() {
             <div className="campo">
               <label htmlFor="estado">Estado *</label>
               <select {...propsCampo('estado', errors.estado)} {...register('estado')}>
-                {catalogos?.estadoBien.map((opcion) => (
+                {/* Solo estados activos (y el actual del bien, aunque se haya desactivado). */}
+                {catalogos?.estadoBien.filter((opcion) => opcion.activo !== false || opcion.codigo === bienEdicion?.estado).map((opcion) => (
                   <option key={opcion.codigo} value={opcion.codigo}>
                     {opcion.etiqueta}
                   </option>

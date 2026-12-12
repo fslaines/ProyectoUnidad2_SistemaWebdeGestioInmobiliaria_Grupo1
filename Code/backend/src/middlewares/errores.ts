@@ -25,7 +25,7 @@ export const manejadorErrores: ErrorRequestHandler = (error, _req, res, _next) =
 
   const errorPg = error as { code?: string; message?: string }
 
-  // Identificador con formato inválido (p. ej. un id que no es UUID en la URL).
+  // Identificador con formato inválido (p. ej. un número o una fecha mal escritos).
   if (errorPg?.code === '22P02') {
     res.status(400).json({ error: 'datos_invalidos', mensaje: 'Algún identificador enviado no es válido' })
     return

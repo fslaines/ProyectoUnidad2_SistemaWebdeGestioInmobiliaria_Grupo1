@@ -328,6 +328,7 @@ export function Informes() {
             {opciones.datos.map((propiedad) => (
               <option key={propiedad.id} value={propiedad.id}>
                 {propiedad.nombre}
+                {propiedad.activa ? '' : ' (inactiva)'}
               </option>
             ))}
           </select>

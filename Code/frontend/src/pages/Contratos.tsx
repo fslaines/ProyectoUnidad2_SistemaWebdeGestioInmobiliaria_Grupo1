@@ -401,9 +401,9 @@ export function Contratos() {
                   <option value="">{opcionesPropiedades.cargandoInicial ? 'Cargando…' : 'Selecciona…'}</option>
                   {/* Las propiedades libres no admiten contrato: se muestran, pero no se pueden elegir. */}
                   {opcionesPropiedades.datos?.map((propiedad) => (
-                    <option key={propiedad.id} value={propiedad.id} disabled={propiedad.estado === 'libre'}>
+                    <option key={propiedad.id} value={propiedad.id} disabled={propiedad.estado === 'libre' || !propiedad.activa}>
                       {propiedad.nombre}
-                      {propiedad.estado === 'libre' ? ' (libre: sin contrato)' : ''}
+                      {!propiedad.activa ? ' (inactiva)' : propiedad.estado === 'libre' ? ' (libre: sin contrato)' : ''}
                     </option>
                   ))}
                 </select>

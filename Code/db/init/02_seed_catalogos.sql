@@ -16,12 +16,18 @@ INSERT INTO catalogo_tipo_contrato (codigo, etiqueta, orden) VALUES
     ('administracion','Administración',2),
     ('anticresis',    'Anticresis',    3);
 
-INSERT INTO catalogo_estado_bien (codigo, etiqueta, orden) VALUES
-    ('nuevo',        'Nuevo',        1),
-    ('bueno',        'Bueno',        2),
-    ('regular',      'Regular',      3),
-    ('danado',       'Dañado',       4),
-    ('dado_de_baja', 'Dado de baja', 5);
+-- sistema = TRUE: los usa la lógica (libre/rentada en contratos, nuevo por defecto, dado_de_baja en el valor del inventario)
+INSERT INTO catalogo_estado_propiedad (codigo, etiqueta, orden, sistema) VALUES
+    ('libre',         'Libre',         1, TRUE),
+    ('rentada',       'Rentada',       2, TRUE),
+    ('mantenimiento', 'Mantenimiento', 3, FALSE);
+
+INSERT INTO catalogo_estado_bien (codigo, etiqueta, orden, sistema) VALUES
+    ('nuevo',        'Nuevo',        1, TRUE),
+    ('bueno',        'Bueno',        2, FALSE),
+    ('regular',      'Regular',      3, FALSE),
+    ('danado',       'Dañado',       4, FALSE),
+    ('dado_de_baja', 'Dado de baja', 5, TRUE);
 
 -- RN-22: cánones e ingresos de renta temporal vs. egresos operativos del mes
 INSERT INTO catalogo_categoria_movimiento (codigo, etiqueta, tipo, orden) VALUES

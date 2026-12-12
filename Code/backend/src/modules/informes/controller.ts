@@ -1,4 +1,4 @@
-import { asegurarAccesoPropiedad, asegurarAccesoRegistro } from '../../utils/alcance.js'
+import { asegurarAccesoPropiedad, asegurarAccesoRegistro, asegurarPropiedadActiva } from '../../utils/alcance.js'
 import { envolverAsync } from '../../utils/envolverAsync.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import { obtenerDepositosDirectos, obtenerLiquidacion } from '../liquidacion/service.js'
@@ -15,7 +15,7 @@ export const crear = envolverAsync(async (req, res) => {
   if (!req.file) {
     throw new ErrorHttp(415, 'archivo_invalido', 'Debes adjuntar el informe en PDF (máx. 10 MB)', { pdf: 'Adjunta el informe en PDF (máx. 10 MB).' })
   }
-  await asegurarAccesoPropiedad(req.usuario!, datos.propiedad_id)
+  await asegurarPropiedadActiva(req.usuario!, datos.propiedad_id)
   res.status(201).json(await crearInforme(datos, req.file.buffer, req.usuario!.id))
 })
 

@@ -83,7 +83,7 @@ export async function totalesLiquidacionPorPropiedad(mes: string, propiedadIds: 
   const { rows } = await pool.query(
     `SELECT propiedad_id, SUM(comision) AS comision, SUM(recibido_administrador) AS recibido, SUM(saldo) AS saldo
      FROM vw_liquidacion_administracion
-     WHERE mes = $1::date AND propiedad_id = ANY($2::uuid[])
+     WHERE mes = $1::date AND propiedad_id = ANY($2::text[])
      GROUP BY propiedad_id`,
     [`${mes}-01`, propiedadIds],
   )

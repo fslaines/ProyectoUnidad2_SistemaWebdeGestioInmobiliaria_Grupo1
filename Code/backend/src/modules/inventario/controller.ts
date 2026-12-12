@@ -1,4 +1,4 @@
-import { asegurarAccesoPropiedad, asegurarAccesoRegistro } from '../../utils/alcance.js'
+import { asegurarAccesoPropiedad, asegurarAccesoRegistro, asegurarPropiedadActiva } from '../../utils/alcance.js'
 import { envolverAsync } from '../../utils/envolverAsync.js'
 import { crearBienSchema, editarBienSchema } from './schemas.js'
 import { crearBien, editarBien, generarActaPdf, listarInventario, obtenerValorTotal } from './service.js'
@@ -20,7 +20,7 @@ export const valorTotal = envolverAsync(async (req, res) => {
 export const crear = envolverAsync(async (req, res) => {
   const propiedadId = String(req.params.propiedadId)
   const datos = crearBienSchema.parse(req.body)
-  await asegurarAccesoPropiedad(req.usuario!, propiedadId)
+  await asegurarPropiedadActiva(req.usuario!, propiedadId)
   res.status(201).json(await crearBien(propiedadId, datos))
 })
 

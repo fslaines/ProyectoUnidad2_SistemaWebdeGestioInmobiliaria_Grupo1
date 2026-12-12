@@ -1,6 +1,6 @@
 import { pool, withTransaction } from '../../db.js'
 import type { UsuarioJwt } from '../../middlewares/auth.js'
-import { asegurarAccesoPropiedad, asegurarAccesoRegistro, filtrarPorPropietario } from '../../utils/alcance.js'
+import { asegurarAccesoPropiedad, asegurarAccesoRegistro, asegurarPropiedadActiva, filtrarPorPropietario } from '../../utils/alcance.js'
 import { guardarPdf, rutaCompleta } from '../../utils/archivosPdf.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import { asegurarAdministradorDePropietario } from '../administradores/service.js'
@@ -80,7 +80,7 @@ export async function obtenerContrato(id: string, usuario: UsuarioJwt) {
 
 export async function crearContrato(datos: CrearContratoInput, archivo: Buffer, usuario: UsuarioJwt) {
   // Todo lo que puede rechazarse se valida antes de escribir el PDF.
-  const propiedad = await asegurarAccesoPropiedad(usuario, datos.propiedad_id)
+  const propiedad = await asegurarPropiedadActiva(usuario, datos.propiedad_id)
   validarCompatibilidad(propiedad, datos.tipo)
   if (datos.tipo === 'administracion' && datos.administrador_propiedad_id) {
     await asegurarAdministradorDePropietario(datos.administrador_propiedad_id, propiedad.propietario_id)

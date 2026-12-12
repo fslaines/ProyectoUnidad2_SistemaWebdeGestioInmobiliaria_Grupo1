@@ -2085,6 +2085,42 @@ input.casilla:disabled {
   font-size: 13.5px;
 }
 
+/* Propiedad inactiva: visible en la búsqueda, pero no se puede elegir para registrar algo nuevo */
+.combobox__opcion--inactiva {
+  color: var(--color-texto-suave);
+  cursor: not-allowed;
+}
+
+/* Selector de propiedad en la barra de filtros (Inventario) */
+.filtro--propiedad {
+  min-width: min(100%, 320px);
+}
+
+/* Pantalla «Estados» */
+.estados-alta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.estados-alta .campo {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.estado-edicion {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.estado-edicion input {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .selector-admin__registrar {
   align-self: flex-start;
   margin-top: 2px;

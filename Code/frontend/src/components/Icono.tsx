@@ -20,6 +20,7 @@ const TRAZOS = {
   pausa: 'M8 5v14M16 5v14',
   reiniciar: 'M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5',
   cerrar: 'M6 6l12 12M18 6 6 18',
+  estados: 'M3 12V4h8l10 10-8 8zM7.5 8h.01',
 } as const
 
 export type NombreIcono = keyof typeof TRAZOS

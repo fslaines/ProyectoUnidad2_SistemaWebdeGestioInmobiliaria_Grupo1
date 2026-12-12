@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit'
 import { pool } from '../../db.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
+import { validarEstadoActivo } from '../estados/service.js'
 import type { CrearBienInput, EditarBienInput } from './schemas.js'
 
 export async function listarInventario(propiedadId: string) {
@@ -19,6 +20,7 @@ export async function obtenerValorTotal(propiedadId: string) {
 }
 
 export async function crearBien(propiedadId: string, datos: CrearBienInput) {
+  await validarEstadoActivo('bien', datos.estado)
   const { rows } = await pool.query(
     `INSERT INTO bien_inventario (propiedad_id, descripcion, categoria, cantidad, precio_unitario, estado, fecha, observaciones)
      VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, CURRENT_DATE), $8)
@@ -38,6 +40,11 @@ export async function crearBien(propiedadId: string, datos: CrearBienInput) {
 }
 
 export async function editarBien(id: string, datos: EditarBienInput) {
+  // Un bien puede conservar un estado ya desactivado, pero no pasar a uno.
+  if (datos.estado) {
+    const { rows: actual } = await pool.query('SELECT estado FROM bien_inventario WHERE id = $1', [id])
+    if (actual[0] && actual[0].estado !== datos.estado) await validarEstadoActivo('bien', datos.estado)
+  }
   const sets: string[] = []
   const valores: unknown[] = []
   let i = 1

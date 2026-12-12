@@ -1,4 +1,4 @@
-import { asegurarAccesoPropiedad, asegurarAccesoRegistro } from '../../utils/alcance.js'
+import { asegurarAccesoPropiedad, asegurarAccesoRegistro, asegurarPropiedadActiva } from '../../utils/alcance.js'
 import { envolverAsync } from '../../utils/envolverAsync.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import { crearMovimientoSchema, editarMovimientoSchema, filtrosMovimientoSchema } from './schemas.js'
@@ -11,7 +11,7 @@ export const listar = envolverAsync(async (req, res) => {
 
 export const crear = envolverAsync(async (req, res) => {
   const datos = crearMovimientoSchema.parse(req.body)
-  await asegurarAccesoPropiedad(req.usuario!, datos.propiedad_id)
+  await asegurarPropiedadActiva(req.usuario!, datos.propiedad_id)
   res.status(201).json(await crearMovimiento(datos, req.usuario!.id))
 })
 
