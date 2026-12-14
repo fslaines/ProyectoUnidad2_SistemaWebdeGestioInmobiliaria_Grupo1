@@ -1,4 +1,4 @@
--- CasaControl · Modelo físico v3 (18 tablas)
+-- CasaControl · Modelo físico v3 (21 tablas)
 -- RF/RN del SRS v1.0 · ver referencias en los comentarios de cada tabla
 
 -- Claves primarias cortas y legibles: prefijo de 3 letras + correlativo (USU-0001, PRO-0012, ...).

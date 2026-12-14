@@ -1,0 +1,28 @@
+Administrador creado: admin@casacontrol.test
+API escuchando en http://localhost:3100
+{"ok":true,"db":"conectada"}
+error: new row for relation "historial_modalidad" violates check constraint "ck_rango_historial"
+    at /home/claude/repo/Code/backend/node_modules/pg/lib/client.js:694:17
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async <anonymous> (/home/claude/repo/Code/backend/src/modules/propiedades/service.ts:256:7)
+    at async withTransaction (/home/claude/repo/Code/backend/src/db.ts:10:23)
+    at async <anonymous> (/home/claude/repo/Code/backend/src/modules/propiedades/controller.ts:52:12) {
+  length: 282,
+  severity: 'ERROR',
+  code: '23514',
+  detail: 'Failing row contains (HMO-0009, PRO-0011, tradicional, 2026-12-13, 2026-12-01).',
+  hint: undefined,
+  position: undefined,
+  internalPosition: undefined,
+  internalQuery: undefined,
+  where: undefined,
+  schema: 'public',
+  table: 'historial_modalidad',
+  column: undefined,
+  dataType: undefined,
+  constraint: 'ck_rango_historial',
+  file: 'execMain.c',
+  line: '2109',
+  routine: 'ExecConstraints'
+}
+API escuchando en http://localhost:3100

@@ -1,0 +1,56 @@
+Inspección documental · 2026-12-13T21:52:43 · commit cb369c1
+  SRS: docs/SRS_Inmobiliaria_Grupo1_v1.2.docx · último commit 6afc013 2026-12-10
+  DAS: docs/Grupo1_DAS_v0.8.docx · último commit 6afc013 2026-12-10
+  DADS: docs/Grupo1_DADS_v0.11.docx · último commit 6afc013 2026-12-10
+
+== CV-01 · SRS v1.2
+  RF definidos: 33 (RF-01..RF-33); RNF: 9; HU: 15
+  RF ausentes de la matriz §6: ninguno
+  RNF ausentes de la matriz §6: ninguno
+  HU ausentes de la matriz §6: ninguno
+  Texto pendiente en §2.3: ['Administrador General               Falta texto(ST-02).']
+  URL del repositorio citada: ['https://github.com/fslaines/ProyectoUnidad2_SistemaWebdeGestioInmoviliaria_Grupo1']
+  Remoto real (git remote): https://github.com/fslaines/ProyectoUnidad2_SistemaWebdeGestioInmobiliaria_Grupo1
+  Entrevista P-21: P-21 | [17/11] ¿El formato de exportación es solo PDF? | Sí. | Respondida; el documento oficial del caso incluye también Excel/CSV. RN-18.
+  RF-33: RF-33 El sistema deberá permitir exportar un reporte mensual en formato Excel o CSV. HU-13; RN-18 Media Prueba de descarga y apertura del archivo I2
+  Aprobación: ['Constancia y fecha: Pendiente']
+  Pendientes abiertos: ['PD-01', 'PD-02', 'PD-03']
+
+== CV-02 · DAS v0.8 / DADS v0.11
+  Filas COMP: 11; RF sin componente: ninguno
+  Filas PANT: 8; RF sin pantalla: ninguno
+  RNF no citados en el DADS: ninguno
+  Versiones de entrada citadas en el §0 del DADS: ['DAS v0.3', 'SRS v1.0']
+  CR del DADS implementados y pendientes de aprobación docente: ['CR-03', 'CR-04', 'CR-06', 'CR-08', 'CR-09', 'CR-10']
+  Campos [SHA] sin completar: DAS 5 · DADS 8
+  Fuente citada docs/diseno/Grupo1_DADS.docx: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/diagramas/DD-01_Despliegue.dot: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/diagramas/DS-01_Liquidacion_Secuencia.svg: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/ui/PANT-01_Login.svg: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/ui/PANT-02_Propiedades.svg: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/ui/PANT-03_Contratos.svg: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/ui/PANT-04_Inventario.svg: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/ui/PANT-05_Informe_Comision.svg: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/ui/PANT-06_Movimientos.svg: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/ui/PANT-07_Reporte_Cierre.svg: NO EXISTE en el repositorio
+  Fuente citada docs/diseno/ui/PANT-08_Usuarios_Roles.svg: NO EXISTE en el repositorio
+  Fuente citada modelos/componentes/DCOMP-01_Componentes.drawio: existe
+  Fuente citada modelos/conceptual/MER-01_Modelo_Fisico.drawio: existe
+  Fuente citada modelos/despliegue/DD-01_Despliegue.drawio: existe
+  Nota del DADS sobre DCOMP-01: ['COMP-10 Catálogos y COMP-11 Administradores de la propiedad aún no aparecen en el diagrama; se agregarán en su próxima revisión.']
+
+== CV-03 · MER-01 vs Code/db/init/01_schema.sql
+  Cabecera del esquema: -- CasaControl · Modelo físico v3 (18 tablas)
+  CREATE TABLE en 01_schema.sql: 21
+  Tablas declaradas en el DADS: ['18', '20']
+  Tablas del esquema ausentes de la tabla MER-01 del DADS: ['catalogo_estado_propiedad']
+  MER-01 dice id de usuario UUID: True · esquema usa dominio id_corto: True
+  Último cambio del esquema: cb369c1 2026-12-11 jijija
+
+== CV-04 · DD-01 / RNF-04 / RNF-05 vs Code/docker-compose.yml
+  Servicios: ['db', 'api', 'web'] · imagen BD: ['postgres:17']
+  mem_limit (MB): ['256', '192', '64'] · suma: 512
+  Puertos publicados: ['127.0.0.1:8090:80']
+  Puerto citado en DADS: ['8080'] · en DAS: ['8080']
+  Cambio de puerto: cb369c1 2026-12-11 jijija
+  Guía de instalación: menciones de 8080 = 18 · de 8090 = 0 · ProxyPass: ['ProxyPass / http://127.0.0.1:8080/']

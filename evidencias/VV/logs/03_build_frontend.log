@@ -1,0 +1,41 @@
+
+> frontend@0.0.0 build
+> tsc -b && vite build
+
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 836 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                             0.79 kB │ gzip:   0.43 kB
+dist/assets/dm-sans-latin-ext-wght-normal-BOFOeGcA.woff2   18.22 kB
+dist/assets/dm-sans-latin-wght-normal-Xz1IZZA0.woff2       36.93 kB
+dist/assets/escultura-vertical-CHaYwr58.webp               42.59 kB
+dist/assets/escultura-horizontal-CJNmOZga.webp            110.44 kB
+dist/assets/index-DYrFD81q.css                             57.09 kB │ gzip:  11.41 kB
+dist/assets/useOpcionesPropiedades-B-5Uhout.js              0.17 kB │ gzip:   0.16 kB
+dist/assets/numeros-Bq3f1dZT.js                             0.24 kB │ gzip:   0.20 kB
+dist/assets/ErrorCampo-BoseLm5E.js                          0.29 kB │ gzip:   0.22 kB
+dist/assets/useCatalogos-BI-yAe9H.js                        0.36 kB │ gzip:   0.28 kB
+dist/assets/useConfirmacion-BG9_Uf6S.js                     0.51 kB │ gzip:   0.33 kB
+dist/assets/useConsulta-BGcz9GpJ.js                         0.62 kB │ gzip:   0.40 kB
+dist/assets/AvisosVencimiento-amFRcPtG.js                   1.13 kB │ gzip:   0.53 kB
+dist/assets/MenuAcciones-D3uM0y3U.js                        1.40 kB │ gzip:   0.67 kB
+dist/assets/CampoPdf-DeCGyqCI.js                            1.59 kB │ gzip:   0.84 kB
+dist/assets/Liquidacion-ej9L7F-r.js                         3.06 kB │ gzip:   1.14 kB
+dist/assets/Resumen-Bgj4brt6.js                             3.41 kB │ gzip:   1.24 kB
+dist/assets/Cierre-szugj9L7.js                              5.07 kB │ gzip:   1.85 kB
+dist/assets/Estados-Dai8h9Hp.js                             6.94 kB │ gzip:   2.36 kB
+dist/assets/UsuariosRoles-DSagWkBj.js                       8.08 kB │ gzip:   2.83 kB
+dist/assets/EsculturaLiquida-C9FTC2ab.js                    8.53 kB │ gzip:   3.66 kB
+dist/assets/Contratos-CMgx8guA.js                          10.37 kB │ gzip:   3.70 kB
+dist/assets/Movimientos-CQmRAlrJ.js                        12.25 kB │ gzip:   3.93 kB
+dist/assets/Inventario-Cvmy0Zih.js                         13.31 kB │ gzip:   4.44 kB
+dist/assets/CamposContrato-CYqeoFWD.js                     15.53 kB │ gzip:   5.12 kB
+dist/assets/Informes-BAUuFPRJ.js                           26.18 kB │ gzip:   6.89 kB
+dist/assets/Propiedades-CK272hYW.js                        28.71 kB │ gzip:   7.67 kB
+dist/assets/Reportes-B12BonQ4.js                          439.86 kB │ gzip: 124.71 kB
+dist/assets/index-GcgVQcIa.js                             496.13 kB │ gzip: 156.96 kB
+
+✓ built in 702ms
+exit=0

@@ -1,0 +1,9 @@
+### db/init/01_schema.sql
+exit=0
+### db/init/02_seed_catalogos.sql
+exit=0
+### db/dev/03_datos_prueba.sql
+exit=0
+tablas_base=21
+vistas=3
+texto_utf8: Depto. Río Norte 101 | Depto. Río Norte 102 | Casa Baños vacacional | Depto. Centro Turístico | Casa Sayausí

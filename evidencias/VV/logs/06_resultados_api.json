@@ -1,0 +1,478 @@
+{
+  "api": "http://localhost:3100",
+  "ejecutado": "2026-12-14T02:51:54.592Z",
+  "resultados": [
+    {
+      "caso": "CV-06",
+      "paso": "Login del administrador con credenciales válidas",
+      "esperado": "HTTP 200 con token y rol administrador",
+      "obtenido": "HTTP 200, rol=administrador, token=sí",
+      "ok": true,
+      "hora": "2026-12-14T02:51:53.888Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Login del propietario demo",
+      "esperado": "HTTP 200, rol propietario",
+      "obtenido": "HTTP 200, rol=propietario",
+      "ok": true,
+      "hora": "2026-12-14T02:51:53.967Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Login del asistente demo",
+      "esperado": "HTTP 200, rol asistente",
+      "obtenido": "HTTP 200, rol=asistente",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.049Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Login con contraseña incorrecta",
+      "esperado": "HTTP 401 credenciales_invalidas, sin token",
+      "obtenido": "HTTP 401, error=credenciales_invalidas, token=no",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.141Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Login con correo inexistente",
+      "esperado": "HTTP 401 con el mismo mensaje que la clave errónea",
+      "obtenido": "HTTP 401, mensaje=\"Correo o contraseña incorrectos\" vs \"Correo o contraseña incorrectos\"",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.151Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Cuatro intentos fallidos seguidos con el mismo correo",
+      "esperado": "401, 401, 401 y luego 429 (bloqueo temporal)",
+      "obtenido": "401, 401, 401, 429",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.165Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "GET /api/propiedades sin token",
+      "esperado": "HTTP 401",
+      "obtenido": "HTTP 401",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.170Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "GET /api/propiedades con token alterado",
+      "esperado": "HTTP 401 token_invalido",
+      "obtenido": "HTTP 401, error=token_invalido",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.173Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Asistente consulta /api/usuarios",
+      "esperado": "HTTP 403 (solo el administrador gestiona usuarios)",
+      "obtenido": "HTTP 403",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.175Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Asistente consulta /api/contratos",
+      "esperado": "HTTP 403 (el asistente no sube ni descarga contratos, ST-03)",
+      "obtenido": "HTTP 403",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.177Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Propietario consulta /api/usuarios",
+      "esperado": "HTTP 403",
+      "obtenido": "HTTP 403",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.178Z"
+    },
+    {
+      "caso": "CV-06",
+      "paso": "Asistente consulta movimientos (permiso propio de su rol)",
+      "esperado": "HTTP 200",
+      "obtenido": "HTTP 200",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.183Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Alta de propiedad con todos los campos de RF-01",
+      "esperado": "HTTP 201 con id asignado",
+      "obtenido": "HTTP 201, id=PRO-0011",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.196Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Alta con nombre, ubicación vacíos y m² = 0",
+      "esperado": "HTTP 400 que señala los campos obligatorios",
+      "obtenido": "HTTP 400; campos: {\"error\":\"datos_invalidos\",\"mensaje\":\"El nombre es obligatorio; La ubicación es obligatoria; Los metros cuadrados deben ser mayores a 0\",\"campos\":{\"nombre\":\"El ",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.199Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Alta con un nombre ya usado por el mismo propietario (otras mayúsculas/espacios)",
+      "esperado": "Rechazo (HTTP 409 o 400)",
+      "obtenido": "HTTP 409, error=duplicado",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.204Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Edición de m² e infraestructura (RF-02)",
+      "esperado": "HTTP 200 y m² = 72.25",
+      "obtenido": "HTTP 200, m²=72.25",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.209Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Listado de propiedades del propietario (RF-03)",
+      "esperado": "Incluye la nueva propiedad con tipo de renta y estado",
+      "obtenido": "HTTP 200, 11 propiedades; nueva: tipo_renta=tradicional, estado=rentada; 3 ms",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.213Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Listado consultado por el asistente",
+      "esperado": "HTTP 403 (permisos_rol: asistente sin permiso «propiedades»)",
+      "obtenido": "HTTP 403",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.214Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Cambio de estado a «mantenimiento» (RF-04)",
+      "esperado": "HTTP 200, estado=mantenimiento",
+      "obtenido": "HTTP 200, estado=mantenimiento",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.218Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Cambio a un estado que no existe en el catálogo",
+      "esperado": "Rechazo 4xx",
+      "obtenido": "HTTP 422, error=estado_invalido",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.221Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Cambio de modalidad con fecha anterior al inicio del período vigente (desde 2026-12-02) — flujo alterno RF-30",
+      "esperado": "Rechazo controlado HTTP 409 fecha_invalida (regla en propiedades/service.ts)",
+      "obtenido": "HTTP 500, error=error_interno, mensaje=\"Ocurrió un error inesperado\"",
+      "ok": false,
+      "hora": "2026-12-14T02:51:54.235Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Cambio de modalidad tradicional → temporal desde 2026-12-21 (RF-30)",
+      "esperado": "HTTP 200",
+      "obtenido": "HTTP 200",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.241Z"
+    },
+    {
+      "caso": "CV-07",
+      "paso": "Historial de modalidad",
+      "esperado": "Dos períodos: tradicional (cerrado el 2026-12-20) y temporal desde 2026-12-21 (vigente)",
+      "obtenido": "temporal 2026-12-21→vigente | tradicional 2026-12-13→2026-12-20",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.244Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Alta de contrato de arrendamiento con PDF, fechas y garantía (RF-07, RF-08, RF-32)",
+      "esperado": "HTTP 201, estado vigente",
+      "obtenido": "HTTP 201, id=CON-0004, tipo=arrendamiento, estado=vigente, garantia=650.00",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.264Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Adjuntar un .txt como contrato (RNF-09)",
+      "esperado": "HTTP 415 archivo_invalido",
+      "obtenido": "HTTP 415, error=archivo_invalido",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.268Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Adjuntar un archivo con extensión .pdf y MIME PDF pero sin firma %PDF",
+      "esperado": "HTTP 415 (validación por contenido)",
+      "obtenido": "HTTP 415, error=archivo_invalido",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.271Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Fecha de inicio anterior a la firma",
+      "esperado": "HTTP 400 con error en fecha_inicio",
+      "obtenido": "HTTP 400, \"La fecha de inicio no puede ser anterior a la de firma\"",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.274Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Contrato de administración sin porcentaje de comisión (RF-16)",
+      "esperado": "Rechazo 4xx que pide el porcentaje",
+      "obtenido": "HTTP 400, \"Selecciona el porcentaje de comisión (0 %, 20 %, 25 % o 30 %); Elige quién administrará la propiedad\"",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.276Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Descarga del PDF sin sesión (RNF-01)",
+      "esperado": "HTTP 401",
+      "obtenido": "HTTP 401",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.277Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Descarga del PDF con rol asistente (RNF-01)",
+      "esperado": "HTTP 403",
+      "obtenido": "HTTP 403",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.279Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Descarga del PDF por el propietario",
+      "esperado": "HTTP 200, application/pdf, inicia con %PDF",
+      "obtenido": "HTTP 200, application/pdf, inicio=%PDF",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.284Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Almacenamiento del PDF fuera de la BD (RNF-06)",
+      "esperado": "La BD guarda solo el nombre del archivo (UUID.pdf), no el binario",
+      "obtenido": "ruta_pdf=74c0651b-55a1-47f3-a28f-24b317a05f60.pdf",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.296Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Alertas de vencimiento (RF-29)",
+      "esperado": "Incluye el contrato demo que vence en 10 días con aviso de 15 días",
+      "obtenido": "HTTP 200; 2 alerta(s): Depto. Centro Turístico vence 2026-12-23; Depto. Río Norte 101 vence 2027-01-09",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.299Z"
+    },
+    {
+      "caso": "CV-08",
+      "paso": "Estado calculado de los contratos (RF-09)",
+      "esperado": "Cada contrato con estado vigente, vencido o terminado",
+      "obtenido": "vigente, vigente, vigente, vigente",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.303Z"
+    },
+    {
+      "caso": "CV-09",
+      "paso": "Alta de tres bienes (RF-10)",
+      "esperado": "HTTP 201 en los tres",
+      "obtenido": "201, 201, 201",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.317Z"
+    },
+    {
+      "caso": "CV-09",
+      "paso": "Valor total del inventario activo (RF-12)",
+      "esperado": "489.99 + 4×35.10 + 120.00 = 750.39",
+      "obtenido": "{\"valor_total\":750.39}",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.319Z"
+    },
+    {
+      "caso": "CV-09",
+      "paso": "Dar de baja el microondas y recalcular (RF-11, RF-12)",
+      "esperado": "HTTP 200 y valor total = 630.39 (excluye el bien dado de baja)",
+      "obtenido": "PUT 200; {\"valor_total\":630.39}",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.326Z"
+    },
+    {
+      "caso": "CV-09",
+      "paso": "Acta de entrega valorizada en PDF (RF-31)",
+      "esperado": "HTTP 200, application/pdf, archivo con firma %PDF",
+      "obtenido": "HTTP 200, application/pdf, 1581 bytes, inicio=%PDF",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.367Z"
+    },
+    {
+      "caso": "CV-09",
+      "paso": "Tipos de las columnas monetarias en la BD (RNF-02)",
+      "esperado": "0 columnas real/double precision; importes en numeric",
+      "obtenido": "real/double=0; bien_inventario.precio_unitario:numeric, contrato.garantia:numeric, contrato.porcentaje_comision:numeric, historial_movimiento.valor_anterior:numeric, historial_movimiento.valor_nuevo:numeric, informe_mensual.comision:numeric, informe_mensual.ingreso_bruto:numeric, movimiento.monto_recibido_administrador:numeric, movimiento.valor:numeric, reserva_informe.ajustes:numeric, reserva_informe.ingreso_bruto:numeric, reserva_informe.retencion_impuestos:numeric, reserva_informe.tarifa_limpieza:numeric, reserva_informe.tarifa_servicio:numeric",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.400Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Registro de 1 ingreso y 2 egresos (el egreso de luz lo registra el asistente) (RF-18, RF-19)",
+      "esperado": "HTTP 201 en los tres",
+      "obtenido": "201, 201 (asistente), 201",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.419Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Valor negativo y valor con 3 decimales",
+      "esperado": "HTTP 400 en ambos",
+      "obtenido": "400, 400",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.423Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Consulta filtrada por mes (RF-20)",
+      "esperado": "2026-10: 3 movimientos; 2026-11: 0",
+      "obtenido": "2026-10: 3; 2026-11: 0",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.429Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Resumen del mes",
+      "esperado": "ingresos 650.00, egresos 47.55, saldo 602.45",
+      "obtenido": "{\"ingresos\":650,\"egresos\":47.55,\"saldo\":602.45,\"recibido_administrador\":0}",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.432Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Reporte mensual JSON: utilidad neta (RF-21, RF-22)",
+      "esperado": "utilidad neta = 650.00 − 47.55 − 0 = 602.45",
+      "obtenido": "HTTP 200, 7 ms; {\"propiedades\":[{\"propiedad_id\":\"PRO-0011\",\"propiedad_nombre\":\"Depto. Prueba RV 713740\",\"tipo_renta\":\"tradicional\",\"mes\":\"2026-10-01T05:00:00.000Z\",\"ingresos\":\"650.00\",\"egresos\":\"47.55\",\"comision\":\"0\",\"utilidad_neta\":\"602.45\"}],\"consolidado\":{\"ingresos\":650,\"e",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.439Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Mes en revisión sigue editable (RF-26)",
+      "esperado": "PATCH revisión 200 y nuevo egreso aceptado (201)",
+      "obtenido": "revisión 200 (en_revision); egreso 201",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.450Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Cierre del mes ejecutado por el asistente con resumen consolidado (RF-24)",
+      "esperado": "HTTP 200, estado cerrado y resumen con utilidad 577.45",
+      "obtenido": "HTTP 200, estado=cerrado, resumen={\"egresos\":\"72.55\",\"comision\":\"0\",\"ingresos\":\"650.00\",\"utilidad_neta\":\"577.45\",\"saldo_liquidacion\":\"0\",\"recibido_administrador\":\"0\"}",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.459Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Nuevo movimiento en el mes cerrado (RF-25, RNF-03)",
+      "esperado": "HTTP 409 mes_cerrado",
+      "obtenido": "HTTP 409, error=mes_cerrado",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.465Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Editar un movimiento del mes cerrado (RF-25, RNF-03)",
+      "esperado": "HTTP 409",
+      "obtenido": "HTTP 409, error=mes_cerrado",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.478Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Volver a cerrar el mismo mes",
+      "esperado": "HTTP 409",
+      "obtenido": "HTTP 409",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.482Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "INSERT directo en la BD sobre el mes cerrado, saltando la API (ADR-04)",
+      "esperado": "El disparador de la BD rechaza la operación",
+      "obtenido": "ERROR:  El mes está cerrado: no se puede modificar movimiento ",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.500Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "El importe original quedó intacto",
+      "esperado": "valor = 650.00",
+      "obtenido": "valor = 650.00",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.513Z"
+    },
+    {
+      "caso": "CV-10",
+      "paso": "Cerrar un mes que aún no ha empezado (2027-03) — re-prueba de INC-F05",
+      "esperado": "Observación: el SRS no fija la regla (PD-01); se registra el comportamiento",
+      "obtenido": "HTTP 200, estado=cerrado",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.524Z"
+    },
+    {
+      "caso": "CV-11",
+      "paso": "Informe de noviembre con ingreso bruto 1234.56 y contrato de administración al 25 % (RF-14, RF-15, RF-17)",
+      "esperado": "HTTP 201 y comisión = ROUND(1234.56 × 25 / 100, 2) = 308.64",
+      "obtenido": "HTTP 201, porcentaje=25.00, comision=308.64, \"\"",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.535Z"
+    },
+    {
+      "caso": "CV-11",
+      "paso": "Segundo informe para la misma propiedad y mes",
+      "esperado": "Rechazo 4xx (UNIQUE propiedad, mes)",
+      "obtenido": "HTTP 409, error=duplicado",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.545Z"
+    },
+    {
+      "caso": "CV-11",
+      "paso": "Reporte consolidado del portafolio, diciembre 2026 (RF-22, RF-27)",
+      "esperado": "HTTP 200 con filas por propiedad y totales",
+      "obtenido": "HTTP 200, 3 ms, claves=propiedades/consolidado",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.548Z"
+    },
+    {
+      "caso": "CV-11",
+      "paso": "Filtro por tipo de renta (RF-22)",
+      "esperado": "HTTP 200",
+      "obtenido": "HTTP 200, 3 ms",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.551Z"
+    },
+    {
+      "caso": "CV-11",
+      "paso": "Exportación PDF (RF-23)",
+      "esperado": "HTTP 200, application/pdf con firma %PDF",
+      "obtenido": "HTTP 200, application/pdf, 1544 bytes",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.558Z"
+    },
+    {
+      "caso": "CV-11",
+      "paso": "Exportación CSV (RF-33)",
+      "esperado": "HTTP 200, text/csv con la utilidad 577.45",
+      "obtenido": "HTTP 200, text/csv; charset=utf-8; propiedad,tipo_renta,ingresos,egresos,comision,utilidad_neta ⏎ Depto. Prueba RV 713740,tradicional,650.00,72.55,0,577.45",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.561Z"
+    },
+    {
+      "caso": "CV-11",
+      "paso": "Tiempo de respuesta de la API: 5 listados + 5 reportes (RNF-07, referencia local)",
+      "esperado": "≤ 3000 ms cada uno",
+      "obtenido": "máx 4 ms; tiempos: 3, 3, 2, 4, 3, 3, 2, 3, 2, 4",
+      "ok": true,
+      "hora": "2026-12-14T02:51:54.592Z"
+    }
+  ]
+}
