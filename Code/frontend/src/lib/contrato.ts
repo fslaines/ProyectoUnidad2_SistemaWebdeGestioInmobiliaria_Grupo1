@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { errorDocumento } from './documento'
 import { fecha } from './formato'
 
 // Datos de un contrato sin la propiedad: los comparten «Nuevo contrato» (Contratos) y la opción
@@ -36,6 +37,7 @@ type ReglasContrato = {
   porcentaje_comision?: string
   administrador_propiedad_id?: string
   dias_aviso?: string
+  inquilino_cedula?: string
 }
 
 function diaSiguiente(iso: string) {
@@ -70,6 +72,9 @@ function conReglas<T extends z.ZodType<ReglasContrato>>(esquema: T) {
         message: 'Elige quién administrará la propiedad o regístralo con «Registrar administrador de la propiedad».',
       })
     }
+    // En administración el inquilino está oculto y no se envía: no debe bloquear el guardado.
+    const errorCedula = d.tipo === 'administracion' ? undefined : errorDocumento(d.inquilino_cedula)
+    if (errorCedula) ctx.addIssue({ code: 'custom', path: ['inquilino_cedula'], message: errorCedula })
     if (d.dias_aviso && (!/^\d+$/.test(d.dias_aviso))) {
       ctx.addIssue({ code: 'custom', path: ['dias_aviso'], message: 'Escribe un número entero de días, por ejemplo 30.' })
     }
@@ -121,7 +126,8 @@ export function motivoTipoIncompatible(tipo: string, tipoRenta: string | null | 
 
 // Cuerpo multipart que espera POST /api/contratos. Solo envía los campos que aplican al tipo:
 // los datos ocultos (p. ej. comisión al cambiar a arrendamiento) se conservan en el formulario, no se envían.
-export function formDataContrato(datos: DatosContrato, propiedadId: string, archivo: File) {
+// `confirmado`: quien registra ya revisó contra el PDF los datos que el servidor no encontró en él.
+export function formDataContrato(datos: DatosContrato, propiedadId: string, archivo: File, confirmado = false) {
   const esAdministracion = datos.tipo === 'administracion'
   const soloAdministracion = new Set(['porcentaje_comision', 'administrador_propiedad_id'])
   const soloInquilino = new Set(['inquilino_nombre', 'inquilino_cedula', 'inquilino_telefono', 'inquilino_email'])
@@ -131,9 +137,11 @@ export function formDataContrato(datos: DatosContrato, propiedadId: string, arch
   for (const [clave, valor] of Object.entries(datos)) {
     if (valor === undefined || valor === '') continue
     if (soloAdministracion.has(clave) && !esAdministracion) continue
-    if (soloInquilino.has(clave) && esAdministracion) continue
+    // La administración no lleva inquilino ni garantía.
+    if ((soloInquilino.has(clave) || clave === 'garantia') && esAdministracion) continue
     formData.append(clave, String(valor))
   }
+  if (confirmado) formData.append('confirmar_diferencias', 'true')
   formData.append('pdf', archivo)
   return formData
 }

@@ -68,7 +68,7 @@ function DetalleDepositos({ depositos }: { depositos: DepositoDirecto[] }) {
             {depositos.map((d) => (
               <tr key={d.id}>
                 <td>{fecha(d.fecha)}</td>
-                <td>{d.descripcion || (d.categoria === 'canon' ? 'Canon de arriendo' : 'Reserva')}</td>
+                <td>{d.descripcion || (d.categoria === 'canon' ? 'Valor bruto de ganancias' : 'Reserva')}</td>
                 <td className="cifra">{moneda(d.valor)}</td>
                 <td className="cifra">{moneda(d.monto_recibido_administrador)}</td>
               </tr>

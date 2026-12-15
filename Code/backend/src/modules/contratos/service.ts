@@ -1,10 +1,11 @@
 import { pool, withTransaction } from '../../db.js'
 import type { UsuarioJwt } from '../../middlewares/auth.js'
 import { asegurarAccesoPropiedad, asegurarAccesoRegistro, asegurarPropiedadActiva, filtrarPorPropietario } from '../../utils/alcance.js'
-import { guardarPdf, rutaCompleta } from '../../utils/archivosPdf.js'
+import { asegurarPdfValido, guardarPdf, rutaCompleta } from '../../utils/archivosPdf.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import { asegurarAdministradorDePropietario } from '../administradores/service.js'
 import type { CrearContratoInput, FiltrosContratoInput } from './schemas.js'
+import { compararConPdf, leerTextoPdf } from './verificacionPdf.js'
 
 // Estado calculado al consultar (plan, Fase 2): terminado si se marcó a mano,
 // vencido si hoy > fecha_vencimiento, vigente en otro caso. Nunca se escribe en la BD.
@@ -78,6 +79,39 @@ export async function obtenerContrato(id: string, usuario: UsuarioJwt) {
   return { ...rows[0], estado: calcularEstado(rows[0]) }
 }
 
+/**
+ * Los datos del formulario deben aparecer en el contrato firmado. Si alguno no está, o el PDF no se puede
+ * leer, no se guarda hasta que quien registra lo corrija o confirme que ya lo revisó.
+ */
+async function verificarContraPdf(datos: CrearContratoInput, archivo: Buffer) {
+  if (datos.confirmar_diferencias) return
+
+  const texto = await leerTextoPdf(archivo)
+  if (texto === null) {
+    const mensaje = 'No se pudo leer el texto del PDF (puede ser un escaneo): compara tú los datos con el documento y confírmalos.'
+    throw new ErrorHttp(409, 'contrato_sin_verificar', mensaje, { pdf: mensaje })
+  }
+
+  const { rows } = await pool.query(
+    `SELECT p.nombre, p.predio, p.ubicacion,
+            (SELECT COALESCE(u.nombre, a.nombre) FROM administrador_propiedad a
+             LEFT JOIN usuario u ON u.id = a.usuario_id WHERE a.id = $2) AS administrador_nombre
+     FROM propiedad p WHERE p.id = $1`,
+    [datos.propiedad_id, datos.administrador_propiedad_id ?? null],
+  )
+  const { administrador_nombre, ...propiedad } = rows[0]
+  const diferencias = compararConPdf(texto, { ...datos, administrador_nombre: administrador_nombre ?? undefined, propiedad })
+  if (!diferencias.length) return
+
+  const lista = diferencias.map((d) => `${d.etiqueta.toLowerCase()} (${d.valor})`).join('; ')
+  throw new ErrorHttp(
+    409,
+    'contrato_sin_verificar',
+    `Estos datos no aparecen en el PDF: ${lista}. Corrígelos o confirma que son correctos.`,
+    Object.fromEntries(diferencias.map((d) => [d.campo, `No encontramos «${d.valor}» en el PDF del contrato.`])),
+  )
+}
+
 export async function crearContrato(datos: CrearContratoInput, archivo: Buffer, usuario: UsuarioJwt) {
   // Todo lo que puede rechazarse se valida antes de escribir el PDF.
   const propiedad = await asegurarPropiedadActiva(usuario, datos.propiedad_id)
@@ -85,6 +119,9 @@ export async function crearContrato(datos: CrearContratoInput, archivo: Buffer, 
   if (datos.tipo === 'administracion' && datos.administrador_propiedad_id) {
     await asegurarAdministradorDePropietario(datos.administrador_propiedad_id, propiedad.propietario_id)
   }
+
+  asegurarPdfValido(archivo)
+  await verificarContraPdf(datos, archivo)
 
   const rutaPdf = await guardarPdf(archivo)
 

@@ -70,9 +70,9 @@ JOIN propiedad p ON p.nombre = b.propiedad;
 INSERT INTO movimiento (propiedad_id, tipo, categoria, fecha, valor, descripcion, registrado_por)
 SELECT p.id, m.tipo::tipo_movimiento, m.categoria, date_trunc('month', CURRENT_DATE)::date + m.dia, m.valor, m.descripcion, u.id
 FROM (VALUES
-    ('Depto. Río Norte 101',    'ingreso', 'canon',         4, 450.00, 'Canon de arriendo del mes', 'propietario.demo@casacontrol.test'),
+    ('Depto. Río Norte 101',    'ingreso', 'canon',         4, 450.00, 'Valor bruto del mes', 'propietario.demo@casacontrol.test'),
     ('Depto. Río Norte 101',    'egreso',  'alicuota',      5, 25.00,  'Alícuota del edificio',     'asistente.demo@casacontrol.test'),
-    ('Casa Challuabamba',       'ingreso', 'canon',         3, 520.00, 'Canon de arriendo del mes', 'propietario.demo@casacontrol.test'),
+    ('Casa Challuabamba',       'ingreso', 'canon',         3, 520.00, 'Valor bruto del mes', 'propietario.demo@casacontrol.test'),
     ('Casa Challuabamba',       'egreso',  'luz',           6, 18.50,  'Planilla de luz',           'asistente.demo@casacontrol.test'),
     ('Casa Challuabamba',       'egreso',  'agua',          6, 12.30,  'Planilla de agua',          'asistente.demo@casacontrol.test'),
     ('Depto. Centro Turístico', 'egreso',  'internet',      7, 28.00,  'Internet del mes',          'asistente.demo@casacontrol.test'),

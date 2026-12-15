@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { api } from '../api/cliente'
+import { errorDocumento, limpiarDocumento } from '../lib/documento'
 import { camposError, mensajeError } from '../lib/formato'
 
 export interface AdministradorPropiedad {
@@ -187,6 +188,8 @@ export function SelectorAdministrador({
   function validarNuevo(campos: CamposNuevo) {
     const errores: Partial<Record<keyof CamposNuevo, string>> = {}
     if (!campos.nombre.trim()) errores.nombre = 'Escribe el nombre de quien administrará la propiedad.'
+    const errorCedula = errorDocumento(campos.cedula)
+    if (errorCedula) errores.cedula = errorCedula
     if (campos.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(campos.email.trim())) {
       errores.email = 'Escribe un correo válido, por ejemplo nombre@dominio.com.'
     }
@@ -296,7 +299,7 @@ export function SelectorAdministrador({
                 >
                   <span>{administrador.nombre}</span>
                   <span className="combobox__detalle">
-                    {administrador.es_propietario ? 'Propietario: la administra él mismo' : administrador.cedula ? `Cédula ${administrador.cedula}` : 'Administrador registrado'}
+                    {administrador.es_propietario ? 'Propietario: la administra él mismo' : administrador.cedula ? `${administrador.cedula.length === 13 ? 'RUC' : 'Cédula'} ${administrador.cedula}` : 'Administrador registrado'}
                   </span>
                 </li>
               ))
@@ -339,7 +342,7 @@ export function SelectorAdministrador({
             {(
               [
                 ['nombre', 'Nombre completo *', 'text', 'name'],
-                ['cedula', 'Cédula', 'text', 'off'],
+                ['cedula', 'Cédula o RUC', 'text', 'off'],
                 ['telefono', 'Teléfono', 'tel', 'tel'],
                 ['email', 'Correo electrónico', 'email', 'email'],
               ] as const
@@ -354,11 +357,14 @@ export function SelectorAdministrador({
                     ref={campo === 'nombre' ? nombreNuevoRef : undefined}
                     type={tipo}
                     autoComplete={autocompletar}
+                    inputMode={campo === 'cedula' ? 'numeric' : undefined}
+                    placeholder={campo === 'cedula' ? '10 dígitos, o 13 si es RUC' : undefined}
                     value={nuevo[campo]}
                     aria-invalid={errorCampo ? true : undefined}
                     aria-describedby={errorCampo ? `${idCampo}-error` : undefined}
                     onChange={(evento) => {
-                      const siguiente = { ...nuevo, [campo]: evento.target.value }
+                      const texto = campo === 'cedula' ? limpiarDocumento(evento.target.value) : evento.target.value
+                      const siguiente = { ...nuevo, [campo]: texto }
                       setNuevo(siguiente)
                       if (errorCampo) setErroresNuevo((actual) => ({ ...actual, [campo]: validarNuevo(siguiente)[campo] }))
                     }}

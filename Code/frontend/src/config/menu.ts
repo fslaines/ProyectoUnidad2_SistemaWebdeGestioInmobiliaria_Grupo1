@@ -3,6 +3,8 @@ import type { Permisos, Sesion } from '../context/AuthContext'
 
 export interface OpcionMenu {
   etiqueta: string
+  // Nombre corto para la barra inferior en móvil.
+  corta?: string
   ruta: string
   permiso: keyof Permisos
   icono: NombreIcono
@@ -27,7 +29,7 @@ export const grupos: GrupoMenu[] = [
   {
     nombre: 'OPERACIÓN',
     opciones: [
-      { etiqueta: 'Ingresos y egresos', ruta: '/movimientos', permiso: 'movimientos', icono: 'movimientos' },
+      { etiqueta: 'Ingresos y egresos', corta: 'Ingresos', ruta: '/movimientos', permiso: 'movimientos', icono: 'movimientos' },
       { etiqueta: 'Informes', ruta: '/informes', permiso: 'informes', icono: 'informes' },
     ],
   },
@@ -35,7 +37,7 @@ export const grupos: GrupoMenu[] = [
     nombre: 'FINANZAS',
     opciones: [
       { etiqueta: 'Reportes', ruta: '/reportes', permiso: 'reportes', icono: 'reportes' },
-      { etiqueta: 'Cierre de mes', ruta: '/cierre', permiso: 'cierre', icono: 'cierre' },
+      { etiqueta: 'Cierre de mes', corta: 'Cierre', ruta: '/cierre', permiso: 'cierre', icono: 'cierre' },
     ],
   },
   {
@@ -43,6 +45,13 @@ export const grupos: GrupoMenu[] = [
     opciones: [{ etiqueta: 'Usuarios y roles', ruta: '/usuarios', permiso: 'usuarios', icono: 'usuarios' }],
   },
 ]
+
+// Accesos de la barra inferior en móvil, por prioridad: se muestran los primeros permitidos.
+const RUTAS_BARRA = ['/resumen', '/propiedades', '/movimientos', '/inventario', '/cierre', '/reportes']
+
+export function opcionesBarra(permisos: Permisos) {
+  return RUTAS_BARRA.flatMap((ruta) => opciones.filter((o) => o.ruta === ruta && permisos[o.permiso])).slice(0, 4)
+}
 
 const opciones = grupos.flatMap((grupo) => grupo.opciones)
 

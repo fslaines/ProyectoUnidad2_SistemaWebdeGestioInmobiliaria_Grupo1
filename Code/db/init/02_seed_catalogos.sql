@@ -31,7 +31,7 @@ INSERT INTO catalogo_estado_bien (codigo, etiqueta, orden, sistema) VALUES
 
 -- RN-22: cánones e ingresos de renta temporal vs. egresos operativos del mes
 INSERT INTO catalogo_categoria_movimiento (codigo, etiqueta, tipo, orden) VALUES
-    ('canon',         'Canon de arriendo',  'ingreso', 1),
+    ('canon',         'Valor bruto de ganancias', 'ingreso', 1),
     ('reserva',       'Reserva (temporal)', 'ingreso', 2),
     ('luz',           'Luz',                'egreso',  3),
     ('agua',          'Agua',               'egreso',  4),

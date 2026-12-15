@@ -106,7 +106,6 @@ a.landing-boton--secundario,
 }
 
 .landing-nav__marca {
-  font-weight: 800;
   font-size: 19px;
   margin-right: auto;
 }
@@ -165,6 +164,11 @@ a.landing-boton--secundario,
     font-size: 17px;
   }
 
+  /* Sin el recuadro del logo caben los enlaces y «Iniciar sesión». */
+  .landing-nav__marca .marca__logo {
+    display: none;
+  }
+
   .landing-nav__enlaces {
     gap: 0;
   }
@@ -213,9 +217,9 @@ a.landing-boton--secundario,
   inset: 28% -8% -4%;
   z-index: -1;
   background:
-    radial-gradient(38% 40% at 22% 40%, color-mix(in srgb, var(--color-halo-hielo) 70%, transparent), transparent 70%),
-    radial-gradient(34% 36% at 80% 30%, color-mix(in srgb, var(--color-halo-lila) 60%, transparent), transparent 70%),
-    radial-gradient(45% 40% at 55% 80%, color-mix(in srgb, var(--color-halo-menta) 60%, transparent), transparent 70%);
+    radial-gradient(38% 40% at 22% 40%, color-mix(in srgb, var(--color-halo-agua) 70%, transparent), transparent 70%),
+    radial-gradient(34% 36% at 80% 30%, color-mix(in srgb, var(--color-halo-arena) 60%, transparent), transparent 70%),
+    radial-gradient(45% 40% at 55% 80%, color-mix(in srgb, var(--color-halo-salvia) 60%, transparent), transparent 70%);
   filter: blur(40px);
   transform: translate3d(0, var(--halo-desplazamiento), 0);
   pointer-events: none;
@@ -838,7 +842,7 @@ a.landing-boton--secundario,
   margin-top: 14px;
   padding: 16px;
   border-radius: 14px;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--color-halo-hielo) 60%, var(--color-superficie)), color-mix(in srgb, var(--color-halo-menta) 50%, var(--color-superficie)));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--color-halo-agua) 60%, var(--color-superficie)), color-mix(in srgb, var(--color-halo-salvia) 50%, var(--color-superficie)));
   border: 1px solid var(--color-borde);
   animation: demo-paso 0.22s var(--curva) both;
 }
@@ -1019,7 +1023,7 @@ a.landing-boton--secundario,
 }
 
 .landing-card__barra--saldo {
-  background: var(--color-exito);
+  background: var(--color-serie-utilidad);
 }
 
 /* ---------- Acceso (CTA final) ---------- */
@@ -1048,8 +1052,8 @@ a.landing-boton--secundario,
   inset: -40%;
   z-index: -1;
   background:
-    radial-gradient(30% 30% at 20% 20%, color-mix(in srgb, var(--color-halo-hielo) 70%, transparent), transparent 70%),
-    radial-gradient(30% 30% at 85% 80%, color-mix(in srgb, var(--color-halo-menta) 60%, transparent), transparent 70%);
+    radial-gradient(30% 30% at 20% 20%, color-mix(in srgb, var(--color-halo-agua) 70%, transparent), transparent 70%),
+    radial-gradient(30% 30% at 85% 80%, color-mix(in srgb, var(--color-halo-salvia) 60%, transparent), transparent 70%);
 }
 
 .landing-cta h2 {

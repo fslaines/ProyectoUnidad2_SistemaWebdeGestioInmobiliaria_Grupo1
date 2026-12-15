@@ -8,12 +8,13 @@ import { CamposContrato } from '../components/CamposContrato'
 import { AvisoConfirmacion } from '../components/Confirmacion'
 import { Confirmacion, Dialogo } from '../components/Dialogo'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
-import { AvisosVencimiento } from '../components/AvisosVencimiento'
+import { AvisosVencimiento, type AlertaContrato } from '../components/AvisosVencimiento'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
 import { MenuAcciones } from '../components/MenuAcciones'
 import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
+import { faltaVerificarPdf, useConfirmacionPdf } from '../hooks/useConfirmacionPdf'
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
 import { useAuth } from '../context/AuthContext'
@@ -36,12 +37,6 @@ interface Contrato {
   estado: 'vigente' | 'vencido' | 'terminado'
 }
 
-interface Alerta {
-  id: string
-  propiedad_nombre: string
-  fecha_vencimiento: string
-}
-
 const ETIQUETA_ESTADO: Record<Contrato['estado'], { clase: string; texto: string }> = {
   vigente: { clase: 'etiqueta--activo', texto: 'Vigente' },
   vencido: { clase: 'etiqueta--inactivo', texto: 'Vencido' },
@@ -61,7 +56,7 @@ export function Contratos() {
   const consulta = useConsulta(async () => {
     const [resContratos, resAlertas] = await Promise.all([
       api.get<Contrato[]>('/contratos'),
-      api.get<Alerta[]>('/alertas/contratos'),
+      api.get<AlertaContrato[]>('/alertas/contratos'),
     ])
     return { contratos: resContratos.data, alertas: resAlertas.data }
   }, [])
@@ -117,12 +112,14 @@ export function Contratos() {
     setError,
     formState: { errors, isSubmitting },
   } = formContrato
+  const confirmacionPdf = useConfirmacionPdf(formContrato.control, archivo)
   const propiedadSeleccionada = opcionesPropiedades.datos?.find((p) => p.id === watch('propiedad_id')) ?? null
 
   function abrirAlta() {
     setErrorFormulario(null)
     setErrorArchivo(null)
     setArchivo(null)
+    confirmacionPdf.reiniciar()
     reset({ propiedad_id: '', ...VALORES_INICIALES_CONTRATO })
     setModalAbierto(true)
   }
@@ -135,7 +132,7 @@ export function Contratos() {
     }
 
     const { propiedad_id, ...resto } = datos
-    const formData = formDataContrato(resto, propiedad_id, archivo)
+    const formData = formDataContrato(resto, propiedad_id, archivo, confirmacionPdf.marcada)
 
     try {
       await api.post('/contratos', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
@@ -144,6 +141,7 @@ export function Contratos() {
       confirmar(`Contrato${nombre ? ` de «${nombre}»` : ''} registrado.`)
       await consulta.recargar()
     } catch (error) {
+      if (faltaVerificarPdf(error)) confirmacionPdf.pedir()
       const mensaje = mensajeError(error, 'No se pudo guardar el contrato.')
       // Los errores por campo quedan junto a su campo; el resto del formulario (y el PDF) se conserva.
       const porCampo = Object.entries(camposError(error))
@@ -425,6 +423,7 @@ export function Contratos() {
                 setArchivo(nuevo)
                 setErrorArchivo(problema)
               }}
+              confirmacionPdf={confirmacionPdf}
             />
 
             {errorFormulario && (

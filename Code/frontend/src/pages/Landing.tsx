@@ -4,6 +4,7 @@ import { DashboardPreview } from '../components/landing/DashboardPreview'
 import { CONTRATO_FOCO, DIAS_PARA_VENCER, MESES_DEMO, PROPIEDAD_FOCO } from '../components/landing/datosDemo'
 import { DemoOverlay } from '../components/landing/DemoOverlay'
 import { Icono } from '../components/Icono'
+import { Marca } from '../components/Marca'
 import { useEnVista } from '../hooks/useEnVista'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { fecha, mes as nombreMes, moneda, textoDiasRestantes } from '../lib/formato'
@@ -45,7 +46,7 @@ export function Landing() {
       </a>
       <header className="landing-nav">
         <div className="landing-nav__inner">
-          <span className="landing-nav__marca">CasaControl</span>
+          <Marca className="landing-nav__marca" />
           <nav className="landing-nav__enlaces" aria-label="Secciones de la página">
             <a href="#funciones">Funciones</a>
             <a href="#demo">Demo</a>

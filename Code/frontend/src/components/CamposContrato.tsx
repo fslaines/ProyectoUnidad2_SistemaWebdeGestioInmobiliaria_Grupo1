@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useController, useWatch, type FieldValues, type Path, type PathValue, type UseFormReturn } from 'react-hook-form'
 import { etiquetaCatalogo, type Catalogos } from '../hooks/useCatalogos'
+import type { ConfirmacionPdf } from '../hooks/useConfirmacionPdf'
 import { motivoTipoIncompatible, PORCENTAJES_COMISION, reglasTipoContrato, type DatosContratoEntrada } from '../lib/contrato'
+import { limpiarDocumento } from '../lib/documento'
 import { porcentaje } from '../lib/formato'
 import { sinNegativos } from '../lib/numeros'
 import { CampoPdf } from './CampoPdf'
@@ -21,6 +23,7 @@ interface CamposContratoProps<T extends FieldValues> {
   archivo: File | null
   errorArchivo: string | null
   onArchivo: (archivo: File | null, error: string | null) => void
+  confirmacionPdf: ConfirmacionPdf
   deshabilitado?: boolean
   avisoSinPropietario?: string
 }
@@ -39,10 +42,11 @@ export function CamposContrato<T extends FieldValues>({
   archivo,
   errorArchivo,
   onArchivo,
+  confirmacionPdf,
   deshabilitado,
   avisoSinPropietario,
 }: CamposContratoProps<T>) {
-  const { register, setValue, getValues, setError, trigger, getFieldState, control, formState } = form
+  const { register, setValue, getValues, setError, clearErrors, trigger, getFieldState, control, formState } = form
   const nombre = (campo: CampoContrato) => campo as Path<T>
   const campo = (c: CampoContrato, opciones?: { onChange?: () => void }) =>
     register(nombre(c), { disabled: deshabilitado, ...(opciones?.onChange && { onChange: opciones.onChange }) })
@@ -85,9 +89,19 @@ export function CamposContrato<T extends FieldValues>({
     if (nombres.length) void trigger(nombres)
   }
 
+  function alCambiarTipo() {
+    // La administración no lleva garantía: se limpia para que un valor oculto no bloquee el guardado.
+    if (getValues(nombre('tipo')) === 'administracion') {
+      setValue(nombre('garantia'), 0 as PathValue<T, Path<T>>)
+      clearErrors(nombre('garantia'))
+    }
+    void trigger(nombre('tipo'))
+  }
+
   const { field: campoAdministrador } = useController({ name: nombre('administrador_propiedad_id'), control, disabled: deshabilitado })
 
   const esAdministracion = tipo === 'administracion'
+  const campoCedula = campo('inquilino_cedula')
 
   return (
     <>
@@ -104,7 +118,7 @@ export function CamposContrato<T extends FieldValues>({
             </>
           ) : (
             <>
-              <select {...propsCampo(id('tipo'), error('tipo'))} {...campo('tipo', { onChange: () => void trigger(nombre('tipo')) })}>
+              <select {...propsCampo(id('tipo'), error('tipo'))} {...campo('tipo', { onChange: alCambiarTipo })}>
                 <option value="">Selecciona…</option>
                 {opcionesTipo.map((opcion) => (
                   <option key={opcion.codigo} value={opcion.codigo}>
@@ -138,11 +152,13 @@ export function CamposContrato<T extends FieldValues>({
           />
           <ErrorCampo id={id('fecha_vencimiento')} error={error('fecha_vencimiento')} />
         </div>
-        <div className="campo">
-          <label htmlFor={id('garantia')}>Garantía (USD)</label>
-          <input type="number" step="0.01" {...sinNegativos} inputMode="decimal" {...propsCampo(id('garantia'), error('garantia'))} {...campo('garantia')} />
-          <ErrorCampo id={id('garantia')} error={error('garantia')} />
-        </div>
+        {!esAdministracion && (
+          <div className="campo">
+            <label htmlFor={id('garantia')}>Garantía (USD)</label>
+            <input type="number" step="0.01" {...sinNegativos} inputMode="decimal" {...propsCampo(id('garantia'), error('garantia'))} {...campo('garantia')} />
+            <ErrorCampo id={id('garantia')} error={error('garantia')} />
+          </div>
+        )}
         <div className="campo">
           <label htmlFor={id('dias_aviso')}>Días de aviso antes del vencimiento</label>
           <input
@@ -177,11 +193,23 @@ export function CamposContrato<T extends FieldValues>({
           <>
             <div className="campo">
               <label htmlFor={id('inquilino_nombre')}>Nombre del inquilino</label>
-              <input id={id('inquilino_nombre')} autoComplete="off" {...campo('inquilino_nombre')} />
+              <input autoComplete="off" {...propsCampo(id('inquilino_nombre'), error('inquilino_nombre'))} {...campo('inquilino_nombre')} />
+              <ErrorCampo id={id('inquilino_nombre')} error={error('inquilino_nombre')} />
             </div>
             <div className="campo">
-              <label htmlFor={id('inquilino_cedula')}>Cédula del inquilino</label>
-              <input id={id('inquilino_cedula')} inputMode="numeric" autoComplete="off" {...campo('inquilino_cedula')} />
+              <label htmlFor={id('inquilino_cedula')}>Cédula o RUC del inquilino</label>
+              <input
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="10 dígitos, o 13 si es RUC"
+                {...propsCampo(id('inquilino_cedula'), error('inquilino_cedula'))}
+                {...campoCedula}
+                onChange={(evento) => {
+                  evento.target.value = limpiarDocumento(evento.target.value)
+                  return campoCedula.onChange(evento)
+                }}
+              />
+              <ErrorCampo id={id('inquilino_cedula')} error={error('inquilino_cedula')} />
             </div>
           </>
         )}
@@ -208,6 +236,22 @@ export function CamposContrato<T extends FieldValues>({
       )}
 
       <CampoPdf etiqueta="Contrato firmado (PDF)" obligatorio archivo={archivo} error={errorArchivo} onCambio={onArchivo} />
+
+      {confirmacionPdf.pedida && (
+        <div className="campo campo--casilla">
+          <label htmlFor={id('confirmar_pdf')}>
+            <input
+              id={id('confirmar_pdf')}
+              type="checkbox"
+              className="casilla"
+              checked={confirmacionPdf.marcada}
+              disabled={deshabilitado}
+              onChange={(e) => confirmacionPdf.marcar(e.target.checked)}
+            />
+            Revisé el PDF y confirmo que los datos ingresados son los del contrato
+          </label>
+        </div>
+      )}
     </>
   )
 }

@@ -9,6 +9,7 @@ import { Confirmacion, Dialogo } from '../components/Dialogo'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
+import { MaquetaIso } from '../components/MaquetaIso'
 import { MenuAcciones } from '../components/MenuAcciones'
 import { SelectorPropiedad } from '../components/SelectorPropiedad'
 import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
@@ -86,13 +87,14 @@ export function Inventario() {
 
   const propiedadActual = opciones.datos?.find((p) => p.id === propiedadId)
 
-  function abrirAlta() {
+  // Desde la maqueta se llega con un ambiente elegido: queda anotado en observaciones y se puede cambiar.
+  function abrirAlta(ambiente?: string) {
     setBienEdicion(null)
     setErrorFormulario(null)
     setErrorPropiedadAlta(null)
     setPropiedadAlta(propiedadActual?.activa ? propiedadId : '')
     const estadoInicial = catalogos?.estadoBien.find((e) => e.activo !== false)?.codigo ?? 'nuevo'
-    reset({ descripcion: '', categoria: '', cantidad: 1, precio_unitario: undefined, estado: estadoInicial, observaciones: '' })
+    reset({ descripcion: '', categoria: '', cantidad: 1, precio_unitario: undefined, estado: estadoInicial, observaciones: ambiente ? `Ambiente: ${ambiente}` : '' })
     setModalAbierto(true)
   }
 
@@ -182,12 +184,18 @@ export function Inventario() {
   return (
     <div className="pagina">
       <div className="encabezado-pagina">
-        <h1>Inventario</h1>
+        <div>
+          <p className="encabezado-pagina__antetitulo">
+            {propiedadNombre}
+            {propiedadActual && ` · Predio ${propiedadActual.predio}`}
+          </p>
+          <h1>Inventario</h1>
+        </div>
         <div className="grupo-botones">
           <button type="button" className="boton-secundario" onClick={descargarActa} disabled={!propiedadId || descargando} aria-busy={descargando}>
             {descargando ? 'Generando acta…' : 'Descargar acta'}
           </button>
-          <button type="button" onClick={abrirAlta} disabled={!opciones.datos.some((p) => p.activa)}>
+          <button type="button" onClick={() => abrirAlta()} disabled={!opciones.datos.some((p) => p.activa)}>
             <Icono nombre="mas" /> Nuevo bien
           </button>
         </div>
@@ -236,16 +244,17 @@ export function Inventario() {
       ) : consulta.error && !consulta.datos ? (
         <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />
       ) : bienes.length === 0 ? (
-        <EstadoVacio
-          titulo="Sin bienes registrados"
-          accion={
-            <button type="button" onClick={abrirAlta} disabled={!propiedadActual?.activa}>
-              Registrar el primer bien
-            </button>
-          }
-        >
-          Registra los muebles y equipos de {propiedadNombre} para generar el acta de entrega.
-        </EstadoVacio>
+        <section className="escenario-inventario" aria-labelledby="inv-vacio">
+          <MaquetaIso vacia etiquetas onAmbiente={propiedadActual?.activa ? abrirAlta : undefined} />
+          <h2 id="inv-vacio">Sin bienes registrados</h2>
+          <p>
+            {propiedadActual?.activa ? 'Toca un ambiente para registrar sus muebles y equipos. ' : ''}
+            Con los bienes de {propiedadNombre} se genera el acta de entrega.
+          </p>
+          <button type="button" onClick={() => abrirAlta()} disabled={!propiedadActual?.activa}>
+            Registrar el primer bien
+          </button>
+        </section>
       ) : (
         <>
           {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}

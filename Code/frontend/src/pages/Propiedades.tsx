@@ -10,13 +10,16 @@ import { Confirmacion, Dialogo } from '../components/Dialogo'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
 import { Icono } from '../components/Icono'
+import type { AlertaContrato } from '../components/AvisosVencimiento'
 import { MenuAcciones } from '../components/MenuAcciones'
+import { TarjetaPropiedad } from '../components/TarjetaPropiedad'
 import { useAuth } from '../context/AuthContext'
 import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConfirmacion } from '../hooks/useConfirmacion'
+import { faltaVerificarPdf, useConfirmacionPdf } from '../hooks/useConfirmacionPdf'
 import { useConsulta } from '../hooks/useConsulta'
 import { esquemaDatosContrato, formDataContrato, VALORES_INICIALES_CONTRATO, type DatosContrato, type DatosContratoEntrada } from '../lib/contrato'
-import { camposError, fecha, hoyIso, mensajeError } from '../lib/formato'
+import { camposError, conMayuscula, fecha, hoyIso, mensajeError } from '../lib/formato'
 import { sinNegativos } from '../lib/numeros'
 
 interface Propiedad {
@@ -169,6 +172,13 @@ export function Propiedades() {
   )
   const propiedades = useMemo(() => consulta.datos ?? [], [consulta.datos])
 
+  // Tarjetas (por defecto) o tabla: se recuerda la última elección.
+  const [vista, setVista] = useState<'tarjetas' | 'tabla'>(() => (localStorage.getItem('vista-propiedades') === 'tabla' ? 'tabla' : 'tarjetas'))
+  function cambiarVista(nueva: 'tarjetas' | 'tabla') {
+    localStorage.setItem('vista-propiedades', nueva)
+    setVista(nueva)
+  }
+
   const filtradas = useMemo(() => {
     const termino = normalizar(busqueda.trim())
     if (!termino) return propiedades
@@ -196,6 +206,10 @@ export function Propiedades() {
   // ---------- Alta: la propiedad y, si se marca, su contrato ----------
   const { sesion } = useAuth()
   const puedeRegistrarContratos = !!sesion?.permisos.contratos
+  // Vencimientos para las tarjetas. Si la consulta falla, el listado sigue funcionando sin ese dato.
+  const alertas = useConsulta(() => api.get<AlertaContrato[]>('/alertas/contratos').then((r) => r.data), [], {
+    activa: puedeRegistrarContratos,
+  })
   // Un propietario registra a su nombre; el administrador del sistema (u otro rol autorizado) elige el dueño.
   const sesionEsPropietario = sesion?.rol === 'propietario'
   const [modalAltaAbierto, setModalAltaAbierto] = useState(false)
@@ -247,6 +261,8 @@ export function Propiedades() {
     shouldFocusError: false,
   })
 
+  const confirmacionPdf = useConfirmacionPdf(formContrato.control, archivoContrato)
+
   // Libre: no admite contrato. Lo ya escrito en el contrato se conserva por si vuelve a un estado compatible.
   const contratoAplicable = puedeRegistrarContratos && estadoSeleccionado !== 'libre'
   const conContrato = agregarContrato && contratoAplicable
@@ -267,6 +283,7 @@ export function Propiedades() {
       tipo_renta: '',
     })
     formContrato.reset(VALORES_INICIALES_CONTRATO)
+    confirmacionPdf.reiniciar()
     setAgregarContrato(false)
     setArchivoContrato(null)
     setErrorArchivoContrato(null)
@@ -317,11 +334,12 @@ export function Propiedades() {
   // Envía el contrato de una propiedad ya registrada. Devuelve el mensaje de error o null.
   async function enviarContrato(propiedadId: string, datos: DatosContrato) {
     try {
-      await api.post('/contratos', formDataContrato(datos, propiedadId, archivoContrato!), {
+      await api.post('/contratos', formDataContrato(datos, propiedadId, archivoContrato!, confirmacionPdf.marcada), {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
       return null
     } catch (error) {
+      if (faltaVerificarPdf(error)) confirmacionPdf.pedir()
       const mensaje = mensajeError(error, 'No se pudo guardar el contrato.')
       if (!aplicarErroresServidor(error, 'contrato') && /pdf/i.test(mensaje)) setErrorArchivoContrato(mensaje)
       return mensaje
@@ -525,6 +543,37 @@ export function Propiedades() {
   const opcionesEstado = (actual?: string) =>
     (catalogos?.estadoPropiedad ?? []).filter((opcion) => opcion.activo !== false || opcion.codigo === actual)
 
+  const quienAdministra = (propiedad: Propiedad) =>
+    propiedad.administrador_es_propietario
+      ? sesionEsPropietario
+        ? 'tú (propietario)'
+        : `${propiedad.administrador_nombre} (propietario)`
+      : (propiedad.administrador_nombre ?? undefined)
+
+  const paginador = totalPaginas > 1 && (
+    <nav className="paginador" aria-label="Paginación">
+      <button
+        type="button"
+        className="boton-secundario boton-pequeno"
+        onClick={() => actualizarParam('pagina', String(pagina - 1))}
+        disabled={pagina === 1}
+      >
+        Anterior
+      </button>
+      <span aria-current="page">
+        Página {pagina} de {totalPaginas}
+      </span>
+      <button
+        type="button"
+        className="boton-secundario boton-pequeno"
+        onClick={() => actualizarParam('pagina', String(pagina + 1))}
+        disabled={pagina === totalPaginas}
+      >
+        Siguiente
+      </button>
+    </nav>
+  )
+
   return (
     <div className="pagina">
       <div className="encabezado-pagina">
@@ -595,18 +644,6 @@ export function Propiedades() {
           </select>
         </div>
         <div className="filtro">
-          <label htmlFor="filtro-estado">Estado</label>
-          <select id="filtro-estado" value={filtroEstado} onChange={(e) => actualizarParam('estado', e.target.value)}>
-            <option value="">Todos</option>
-            {catalogos?.estadoPropiedad.map((opcion) => (
-              <option key={opcion.codigo} value={opcion.codigo}>
-                {opcion.etiqueta}
-                {opcion.activo === false ? ' (inactivo)' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="filtro">
           <label htmlFor="filtro-activa">Situación</label>
           <select id="filtro-activa" value={filtroActiva} onChange={(e) => actualizarParam('activa', e.target.value)}>
             <option value="">Todas</option>
@@ -620,6 +657,36 @@ export function Propiedades() {
           </button>
         )}
       </form>
+
+      <div className="filtros-rapidos">
+        <div className="segmentado" role="group" aria-label="Filtrar por estado">
+          {[{ codigo: '', etiqueta: 'Todas' }, ...(catalogos?.estadoPropiedad ?? [])].map((opcion) => (
+            <button
+              key={opcion.codigo}
+              type="button"
+              className={filtroEstado === opcion.codigo ? 'segmentado__activo' : ''}
+              aria-pressed={filtroEstado === opcion.codigo}
+              onClick={() => actualizarParam('estado', opcion.codigo)}
+            >
+              {opcion.etiqueta}
+              {'activo' in opcion && opcion.activo === false ? ' (inactivo)' : ''}
+            </button>
+          ))}
+        </div>
+        <div className="segmentado" role="group" aria-label="Forma de ver el listado">
+          {(['tarjetas', 'tabla'] as const).map((opcion) => (
+            <button
+              key={opcion}
+              type="button"
+              className={vista === opcion ? 'segmentado__activo' : ''}
+              aria-pressed={vista === opcion}
+              onClick={() => cambiarVista(opcion)}
+            >
+              {conMayuscula(opcion)}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="barra-resultados">
         <p className="barra-resultados__conteo" aria-live="polite">
@@ -663,9 +730,58 @@ export function Propiedades() {
               {filtroActiva ? ` entre las ${filtroActiva === 'true' ? 'activas' : 'inactivas'}` : ''}
               {filtroTipoRenta ? ` y renta ${etiquetaCatalogo(catalogos?.tipoRenta, filtroTipoRenta).toLowerCase()}` : ''}.
             </EstadoVacio>
+          ) : vista === 'tarjetas' ? (
+            <>
+              <ul className={`rejilla-propiedades${consulta.actualizando ? ' tabla-contenedor--actualizando' : ''}`} aria-label="Listado de propiedades">
+                {itemsPagina.map((propiedad) => (
+                    <TarjetaPropiedad
+                      key={propiedad.id}
+                      propiedad={propiedad}
+                      etiquetaEstado={etiquetaCatalogo(catalogos?.estadoPropiedad, propiedad.estado)}
+                      claseEstado={claseEstado(propiedad.estado)}
+                      modalidad={etiquetaCatalogo(catalogos?.tipoRenta, propiedad.tipo_renta)}
+                      detalle={`${etiquetaCatalogo(catalogos?.clasificacion, propiedad.clasificacion)} · ${Number(propiedad.metros_cuadrados).toLocaleString('es-EC')} m²`}
+                      propietario={sesionEsPropietario ? undefined : propiedad.propietario_nombre}
+                      administra={quienAdministra(propiedad)}
+                      alerta={alertas.datos?.find((a) => a.propiedad_id === propiedad.id)}
+                      acciones={
+                        <>
+                          {sesion?.permisos.inventario && (
+                            <Link to={`/inventario?propiedad=${propiedad.id}`} className="boton-enlace-secundario">
+                              Inventario<span className="sr-only"> de {propiedad.nombre}</span>
+                            </Link>
+                          )}
+                          <button type="button" className="boton-secundario" onClick={() => abrirEditar(propiedad)}>
+                            Editar<span className="sr-only"> {propiedad.nombre}</span>
+                          </button>
+                          <MenuAcciones
+                            etiqueta={`Más acciones de ${propiedad.nombre}`}
+                            acciones={[
+                              { etiqueta: 'Cambiar modalidad', onClick: () => abrirModalidad(propiedad) },
+                              { etiqueta: propiedad.activa ? 'Desactivar' : 'Activar', onClick: () => pedirCambioSituacion(propiedad) },
+                            ]}
+                          />
+                        </>
+                      }
+                    />
+                ))}
+                {pagina === totalPaginas && !hayFiltros && (
+                  <li className="tarjeta-agregar">
+                    <button type="button" onClick={abrirAlta} disabled={altaBloqueada}>
+                      <span className="tarjeta-agregar__mas" aria-hidden="true">
+                        <Icono nombre="mas" tamano={24} />
+                      </span>
+                      Agregar propiedad
+                      <small>Departamento, casa o local, en renta tradicional, temporal o anticresis.</small>
+                    </button>
+                  </li>
+                )}
+              </ul>
+              {paginador}
+            </>
           ) : (
             <AreaTabla etiqueta="Listado de propiedades" actualizando={consulta.actualizando}>
-              <table className="tabla tabla--responsiva">
+              <table className="tabla tabla--responsiva tabla--propiedades">
                 <caption className="sr-only">Listado de propiedades</caption>
                 <thead>
                   <tr>
@@ -705,12 +821,7 @@ export function Propiedades() {
                         {/* Quién administra cada inmueble (contrato de administración vigente). */}
                         {propiedad.administrador_nombre && (
                           <span className="celda-detalle">
-                            Administra:{' '}
-                            {propiedad.administrador_es_propietario
-                              ? sesionEsPropietario
-                                ? 'tú (propietario)'
-                                : `${propiedad.administrador_nombre} (propietario)`
-                              : propiedad.administrador_nombre}
+                            Administra: {quienAdministra(propiedad)}
                           </span>
                         )}
                       </td>
@@ -754,29 +865,7 @@ export function Propiedades() {
                   ))}
                 </tbody>
               </table>
-              {totalPaginas > 1 && (
-                <nav className="paginador" aria-label="Paginación">
-                  <button
-                    type="button"
-                    className="boton-secundario boton-pequeno"
-                    onClick={() => actualizarParam('pagina', String(pagina - 1))}
-                    disabled={pagina === 1}
-                  >
-                    Anterior
-                  </button>
-                  <span aria-current="page">
-                    Página {pagina} de {totalPaginas}
-                  </span>
-                  <button
-                    type="button"
-                    className="boton-secundario boton-pequeno"
-                    onClick={() => actualizarParam('pagina', String(pagina + 1))}
-                    disabled={pagina === totalPaginas}
-                  >
-                    Siguiente
-                  </button>
-                </nav>
-              )}
+              {paginador}
             </AreaTabla>
           )}
         </>
@@ -966,6 +1055,7 @@ export function Propiedades() {
                     setArchivoContrato(nuevo)
                     setErrorArchivoContrato(problema)
                   }}
+                  confirmacionPdf={confirmacionPdf}
                 />
               </fieldset>
             )}

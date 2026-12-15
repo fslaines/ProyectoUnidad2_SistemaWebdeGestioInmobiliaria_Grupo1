@@ -14,6 +14,7 @@ body {
   color: var(--color-texto);
   background: var(--color-fondo);
   line-height: 1.45;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -21,6 +22,14 @@ h1 {
   font-size: clamp(1.45rem, 1.1rem + 1vw, 1.75rem);
   letter-spacing: -0.01em;
   margin: 0;
+}
+
+/* Título grande de las pantallas internas. */
+.pagina h1 {
+  font-size: clamp(2rem, 1.5rem + 1.6vw, 2.5rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
 }
 
 h2 {
@@ -152,14 +161,14 @@ button[aria-disabled='true'] {
 }
 
 button.boton-secundario {
-  background: var(--color-superficie);
+  background: rgba(var(--rgb-brillo), 0.7);
   color: var(--color-texto);
-  border-color: var(--color-borde);
+  border-color: var(--color-borde-fuerte);
 }
 
 button.boton-secundario:hover {
-  background: var(--color-fondo);
-  border-color: var(--color-borde-fuerte);
+  background: var(--color-superficie);
+  border-color: var(--color-borde-hover);
   box-shadow: none;
 }
 
@@ -272,6 +281,8 @@ button.boton-enlace:hover {
 .layout {
   display: grid;
   grid-template-columns: var(--ancho-barra-lateral) minmax(0, 1fr);
+  gap: 8px;
+  padding-left: 18px;
   min-height: 100vh;
 }
 
@@ -285,13 +296,13 @@ button.boton-enlace:hover {
 
 .barra-lateral {
   position: sticky;
-  top: 0;
-  height: 100vh;
-  background: var(--color-superficie);
-  border-right: 1px solid var(--color-borde);
+  top: 18px;
+  height: calc(100vh - 36px);
+  margin: 18px 0;
+  border-radius: 30px;
   display: flex;
   flex-direction: column;
-  padding: 14px 12px;
+  padding: 18px 12px 12px;
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -305,18 +316,20 @@ button.boton-enlace:hover {
   padding-left: 8px;
 }
 
-.barra-lateral__marca {
-  font-weight: 800;
-  font-size: 17px;
-  white-space: nowrap;
-}
-
 .layout--plegado .barra-lateral__marca,
 .layout--plegado .grupo-menu__titulo,
 .layout--plegado .opcion-menu__texto,
-.layout--plegado .tarjeta-sesion strong,
-.layout--plegado .tarjeta-sesion span {
+.layout--plegado .tarjeta-sesion .avatar,
+.layout--plegado .tarjeta-sesion__datos {
   display: none;
+}
+
+.layout--plegado .tarjeta-sesion {
+  justify-content: center;
+}
+
+.barra-lateral__cerrar {
+  display: none !important;
 }
 
 .layout--plegado .barra-lateral__cabecera {
@@ -329,7 +342,7 @@ button.boton-enlace:hover {
 }
 
 .grupo-menu {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 .grupo-menu__titulo {
@@ -344,10 +357,10 @@ button.boton-enlace:hover {
 .opcion-menu {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 8px 10px;
-  border-radius: 10px;
+  gap: 12px;
+  min-height: 42px;
+  padding: 6px 10px;
+  border-radius: 14px;
   color: var(--color-texto);
   text-decoration: none;
   font-weight: 500;
@@ -357,52 +370,60 @@ button.boton-enlace:hover {
     color var(--duracion) var(--curva);
 }
 
-.opcion-menu .icono {
-  color: var(--color-texto-suave);
+.opcion-menu__icono {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--tono);
+  color: var(--color-boton-texto);
 }
 
 .opcion-menu:hover {
-  background: var(--color-fondo);
+  background: rgba(var(--rgb-brillo), 0.5);
 }
 
 .opcion-menu.active {
-  background: color-mix(in srgb, var(--color-primario) 13%, transparent);
-  color: var(--color-primario-oscuro);
+  background: rgba(var(--rgb-brillo), 0.9);
   font-weight: 700;
-}
-
-.opcion-menu.active .icono {
-  color: var(--color-primario-oscuro);
+  box-shadow:
+    inset 0 1px 0 rgb(var(--rgb-brillo)),
+    0 4px 12px rgba(var(--rgb-sombra), 0.1);
 }
 
 .tarjeta-sesion {
   margin-top: auto;
-  border-top: 1px solid var(--color-borde);
-  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 18px;
+  background: rgba(var(--rgb-brillo), 0.5);
+}
+
+.tarjeta-sesion__datos {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
 .tarjeta-sesion strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 4px;
+  font-size: 14px;
 }
 
-.tarjeta-sesion span {
-  font-size: 13px;
+.tarjeta-sesion__datos span {
+  font-size: 12.5px;
   color: var(--color-texto-suave);
-  padding: 0 4px;
-}
-
-.tarjeta-sesion button {
-  margin-top: 8px;
 }
 
 .contenido {
-  padding: 28px 32px 48px;
+  padding: 36px 32px 56px 22px;
   min-width: 0;
 }
 
@@ -424,6 +445,9 @@ button.boton-enlace:hover {
   .layout,
   .layout.layout--plegado {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 0;
+    padding-left: 0;
   }
 
   .barra-movil {
@@ -433,26 +457,21 @@ button.boton-enlace:hover {
     position: sticky;
     top: 0;
     z-index: 30;
-    padding: 8px 12px 8px 16px;
-    background: color-mix(in srgb, var(--color-superficie) 94%, transparent);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--color-borde);
-  }
-
-  .barra-movil__marca {
-    font-weight: 800;
+    padding: 10px 16px;
+    background: var(--color-cristal);
+    backdrop-filter: blur(14px);
   }
 
   .barra-lateral {
     position: fixed;
     z-index: 40;
-    top: 0;
-    left: 0;
-    bottom: 0;
+    top: 10px;
+    left: 10px;
+    bottom: 10px;
     height: auto;
+    margin: 0;
     width: min(300px, 86vw);
-    box-shadow: var(--sombra);
-    transform: translateX(-105%);
+    transform: translateX(-110%);
     visibility: hidden;
     transition:
       transform var(--duracion-lenta) var(--curva),
@@ -469,13 +488,31 @@ button.boton-enlace:hover {
     display: none !important;
   }
 
+  .barra-lateral__cerrar {
+    display: inline-flex !important;
+  }
+
   /* En móvil el menú siempre muestra los textos aunque en escritorio esté plegado. */
-  .layout--plegado .barra-lateral__marca,
   .layout--plegado .grupo-menu__titulo,
-  .layout--plegado .opcion-menu__texto,
-  .layout--plegado .tarjeta-sesion strong,
-  .layout--plegado .tarjeta-sesion span {
+  .layout--plegado .opcion-menu__texto {
     display: revert;
+  }
+
+  .layout--plegado .barra-lateral__marca {
+    display: inline-flex;
+  }
+
+  .layout--plegado .tarjeta-sesion .avatar {
+    display: grid;
+  }
+
+  .layout--plegado .tarjeta-sesion__datos {
+    display: flex;
+  }
+
+  .layout--plegado .barra-lateral__cabecera {
+    justify-content: space-between;
+    padding-left: 8px;
   }
 
   .layout--plegado .opcion-menu {
@@ -490,8 +527,13 @@ button.boton-enlace:hover {
     background: var(--color-velo-suave);
   }
 
+  /* Abajo queda libre el alto de la barra inferior. */
   .contenido {
-    padding: 18px 16px 40px;
+    padding: 14px 16px calc(110px + env(safe-area-inset-bottom));
+  }
+
+  .aviso-confirmacion-region {
+    bottom: calc(92px + env(safe-area-inset-bottom)) !important;
   }
 }
 
@@ -546,9 +588,9 @@ button.boton-enlace:hover {
   position: absolute;
   inset: -20%;
   background:
-    radial-gradient(38% 34% at 22% 28%, color-mix(in srgb, var(--color-halo-hielo) 85%, transparent), transparent 70%),
-    radial-gradient(34% 30% at 78% 18%, color-mix(in srgb, var(--color-halo-lila) 80%, transparent), transparent 70%),
-    radial-gradient(42% 36% at 55% 75%, color-mix(in srgb, var(--color-halo-menta) 75%, transparent), transparent 70%);
+    radial-gradient(38% 34% at 22% 28%, color-mix(in srgb, var(--color-halo-agua) 85%, transparent), transparent 70%),
+    radial-gradient(34% 30% at 78% 18%, color-mix(in srgb, var(--color-halo-arena) 80%, transparent), transparent 70%),
+    radial-gradient(42% 36% at 55% 75%, color-mix(in srgb, var(--color-halo-salvia) 75%, transparent), transparent 70%);
   filter: blur(50px);
   pointer-events: none;
   z-index: -2;
@@ -640,7 +682,7 @@ button.boton-enlace:hover {
   color: var(--color-texto);
 }
 
-/* Isotipo: casa estilizada en el azul de marca. */
+/* Isotipo: casa estilizada en el oliva de marca. */
 .pantalla-login__isotipo {
   width: 22px;
   height: 22px;
@@ -984,11 +1026,33 @@ button.boton-acceso:disabled {
   }
 }
 
+/* ---------- Superficies de cristal ---------- */
+
+.barra-lateral,
+.kpi,
+.panel,
+.estado,
+.tabla-contenedor,
+.destacado,
+.tarjeta-propiedad,
+.escenario-inventario {
+  border: 1px solid var(--vidrio-borde);
+  background: var(--vidrio-fondo);
+  box-shadow: var(--vidrio-sombra);
+}
+
+/* En móvil el menú flota sobre la página: opaco para que se lea. */
+@media (max-width: 860px) {
+  .barra-lateral {
+    background: var(--color-superficie);
+    box-shadow: var(--sombra);
+  }
+}
+
 /* ---------- Estados de listados ---------- */
 
 .estado {
-  background: var(--color-superficie);
-  border: 1px dashed var(--color-borde-fuerte);
+  border: 1px dashed var(--color-borde-hover);
   border-radius: var(--radio);
   padding: 28px 20px;
   text-align: center;
@@ -1085,10 +1149,10 @@ button.boton-acceso:disabled {
 
 /* ---------- Tablas ---------- */
 
+/* position: relative: los textos .sr-only de las celdas quedan dentro y no ensanchan la página. */
 .tabla-contenedor {
+  position: relative;
   overflow-x: auto;
-  background: var(--color-superficie);
-  border: 1px solid var(--color-borde);
   border-radius: var(--radio);
   transition: opacity var(--duracion) var(--curva);
 }
@@ -1121,7 +1185,7 @@ table.tabla thead th {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  background: var(--color-superficie-sutil);
+  background: rgba(var(--rgb-brillo), 0.45);
   white-space: nowrap;
 }
 
@@ -1134,7 +1198,7 @@ table.tabla tbody tr {
 }
 
 table.tabla tbody tr:hover {
-  background: var(--color-superficie-sutil);
+  background: rgba(var(--rgb-brillo), 0.6);
 }
 
 .fila--resaltada {
@@ -1235,12 +1299,22 @@ table.tabla tbody tr:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   border: 1px solid transparent;
+}
+
+/* Punto de color delante del estado (decorativo: el texto ya lo dice). */
+.etiqueta--punto::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .etiqueta--activo {
@@ -1274,7 +1348,7 @@ table.tabla tbody tr:hover {
 .kpis {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+  gap: 16px;
   margin-bottom: 20px;
 }
 
@@ -1283,20 +1357,57 @@ table.tabla tbody tr:hover {
 }
 
 .kpi {
-  background: var(--color-superficie);
-  border: 1px solid var(--color-borde);
-  border-radius: var(--radio);
-  padding: 14px 16px;
+  border-radius: 24px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+}
+
+.kpi--oscuro {
+  background: var(--vidrio-oscuro);
+  border-color: rgba(var(--rgb-brillo), 0.14);
+  box-shadow:
+    inset 0 1px 1px rgba(var(--rgb-brillo), 0.22),
+    0 14px 36px rgba(var(--rgb-sombra), 0.28);
+}
+
+.kpi--oscuro .kpi__valor {
+  color: var(--color-boton-texto);
+}
+
+.kpi--oscuro .kpi__etiqueta,
+.kpi--oscuro .kpi__detalle {
+  color: var(--color-texto-oscuro-suave);
 }
 
 .kpi__valor {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: clamp(1.55rem, 1.3rem + 0.7vw, 1.9rem);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
   display: block;
   color: var(--color-texto);
+}
+
+.kpis--resumen .kpi__valor {
+  font-size: clamp(2.1rem, 1.7rem + 1.2vw, 2.7rem);
+}
+
+.kpi__ir {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(var(--rgb-brillo), 0.7);
+  color: var(--color-texto);
+}
+
+.kpi--oscuro .kpi__ir {
+  background: rgba(var(--rgb-brillo), 0.14);
+  color: var(--color-boton-texto);
 }
 
 .kpi__etiqueta {
@@ -1318,7 +1429,6 @@ table.tabla tbody tr:hover {
 a.kpi--enlace {
   text-decoration: none;
   color: inherit;
-  box-shadow: var(--sombra-suave);
   transition:
     border-color var(--duracion) var(--curva),
     transform var(--duracion) var(--curva),
@@ -1330,10 +1440,6 @@ a.kpi--enlace:hover {
   transform: translateY(-2px);
 }
 
-a.kpi--enlace .icono {
-  color: var(--color-enlace);
-}
-
 .titulo-seccion {
   font-size: 14px;
   font-weight: 700;
@@ -1342,6 +1448,11 @@ a.kpi--enlace .icono {
 }
 
 /* ---------- Filtros ---------- */
+
+.filtros input,
+.filtros select {
+  border-radius: 999px !important;
+}
 
 .filtros {
   display: flex;
@@ -1377,7 +1488,7 @@ a.kpi--enlace .icono {
   padding: 9px 12px;
   border-radius: var(--radio-campo);
   border: 1px solid var(--color-borde-fuerte);
-  background: var(--color-superficie);
+  background: color-mix(in srgb, var(--color-superficie) 80%, transparent);
   color: var(--color-texto);
   width: 100%;
   transition:
@@ -1430,14 +1541,20 @@ a.kpi--enlace .icono {
 
 .segmentado {
   display: inline-flex;
-  padding: 3px;
+  max-width: 100%;
+  padding: 4px;
   border-radius: 999px;
-  background: var(--color-neutral-fondo);
+  border: 1px solid var(--vidrio-borde);
+  background: rgba(var(--rgb-brillo), 0.5);
+  box-shadow: 0 4px 14px rgba(var(--rgb-sombra), 0.08);
   gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .segmentado button {
-  min-height: 34px;
+  flex: none;
+  min-height: 36px;
   padding: 6px 16px;
   background: transparent;
   color: var(--color-texto-suave);
@@ -1522,6 +1639,10 @@ a.kpi--enlace .icono {
   border-top-color: var(--color-borde);
 }
 
+.lista-avisos__item .etiqueta {
+  justify-self: start;
+}
+
 .lista-avisos__accion {
   font-weight: 700;
   white-space: nowrap;
@@ -1538,10 +1659,8 @@ a.kpi--enlace .icono {
 }
 
 .panel {
-  background: var(--color-superficie);
-  border: 1px solid var(--color-borde);
-  border-radius: var(--radio);
-  padding: 16px 18px;
+  border-radius: 24px;
+  padding: 20px 22px;
   margin: 0 0 18px;
 }
 
@@ -1555,7 +1674,8 @@ a.kpi--enlace .icono {
 
 .panel__encabezado h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
+  letter-spacing: -0.02em;
 }
 
 .panel__encabezado a {
@@ -1573,7 +1693,8 @@ a.kpi--enlace .icono {
 .modal-fondo {
   position: fixed;
   inset: 0;
-  background: var(--color-velo);
+  background: var(--color-velo-suave);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1590,7 +1711,7 @@ a.kpi--enlace .icono {
 
 .modal {
   background: var(--color-superficie);
-  border-radius: 18px;
+  border-radius: 28px;
   border: 1px solid var(--color-borde);
   box-shadow: var(--sombra);
   padding: 20px 22px 22px;
@@ -1668,7 +1789,7 @@ a.kpi--enlace .icono {
   }
 
   .modal {
-    border-radius: 18px 18px 0 0;
+    border-radius: 26px 26px 0 0;
     max-height: 92dvh;
     padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
   }
@@ -1777,11 +1898,18 @@ a.kpi--enlace .icono {
 
 .encabezado-pagina {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 18px;
+}
+
+.encabezado-pagina__antetitulo {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-texto-suave);
 }
 
 .encabezado-pagina__sub {
@@ -1878,8 +2006,43 @@ input.casilla:disabled {
 /* ---------- Avisos de vencimiento: vencidos (rojo) y por vencer (ámbar) ---------- */
 
 .panel--atencion {
-  border-color: var(--color-advertencia-borde);
-  box-shadow: inset 4px 0 0 var(--color-advertencia);
+  --tinte: var(--color-advertencia);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tinte) 12%, rgba(var(--rgb-brillo), 0.7)), rgba(var(--rgb-brillo), 0.42));
+}
+
+.panel--con-emblema {
+  display: flex;
+  gap: 16px;
+}
+
+.panel--urgente {
+  --tinte: var(--color-peligro);
+}
+
+.panel__emblema {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tinte) 14%, transparent);
+  color: var(--tinte);
+}
+
+.panel__cuerpo {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .panel__emblema {
+    display: none;
+  }
+
+  .panel__encabezado {
+    flex-wrap: wrap;
+  }
 }
 
 .avisos {
@@ -2050,7 +2213,7 @@ input.casilla:disabled {
   background: var(--color-superficie);
   border: 1px solid var(--color-borde-fuerte);
   border-radius: var(--radio-campo);
-  box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.35);
+  box-shadow: 0 12px 28px -14px rgba(var(--rgb-sombra), 0.45);
 }
 
 .combobox__opcion {

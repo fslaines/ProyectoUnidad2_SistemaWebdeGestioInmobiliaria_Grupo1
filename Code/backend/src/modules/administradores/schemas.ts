@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { idSchema } from '../../utils/alcance.js'
+import { documentoOpcional } from '../../utils/documento.js'
 
 const textoOpcional = z.preprocess(
   (valor) => (typeof valor === 'string' && valor.trim() === '' ? undefined : valor),
@@ -13,7 +14,7 @@ export const filtrosAdministradorSchema = z.object({
 export const crearAdministradorSchema = z.object({
   propietario_id: idSchema.optional(),
   nombre: z.string().trim().min(1, 'Escribe el nombre de quien administrará la propiedad'),
-  cedula: textoOpcional,
+  cedula: documentoOpcional,
   telefono: textoOpcional,
   email: z.preprocess(
     (valor) => (typeof valor === 'string' && valor.trim() === '' ? undefined : valor),

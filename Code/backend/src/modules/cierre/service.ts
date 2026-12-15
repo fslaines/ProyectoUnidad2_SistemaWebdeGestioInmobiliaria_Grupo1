@@ -19,9 +19,12 @@ export async function listarEstadoCierre(filtros: FiltrosCierreInput, usuario: U
   const { rows } = await pool.query(
     `SELECT p.id AS propiedad_id, p.nombre AS propiedad_nombre,
             COALESCE(c.estado, 'abierto') AS estado, c.cerrado_en, c.resumen,
+            EXISTS (SELECT 1 FROM movimiento m
+                    WHERE m.propiedad_id = p.id AND m.tipo = 'ingreso'
+                      AND m.fecha >= $1::date AND m.fecha < $1::date + INTERVAL '1 month') AS tiene_ingresos,
             l.comision AS liquidacion_comision, l.recibido AS liquidacion_recibido, l.saldo AS liquidacion_saldo
      FROM propiedad p
-     LEFT JOIN cierre_mes c ON c.propiedad_id = p.id AND c.mes = $1
+     LEFT JOIN cierre_mes c ON c.propiedad_id = p.id AND c.mes = $1::date
      -- Liquidación con el administrador: misma vista que usa Informes (mismo saldo en ambas pantallas)
      LEFT JOIN LATERAL (
        SELECT SUM(comision) AS comision, SUM(recibido_administrador) AS recibido, SUM(saldo) AS saldo
@@ -63,6 +66,19 @@ export async function pasarARevision(propiedadId: string, mes: string) {
   return rows[0]
 }
 
+/**
+ * Devuelve un mes cerrado a «en revisión» para corregirlo (la ruta lo reserva al administrador general).
+ * Se conservan cerrado_en, ejecutado_por y resumen del último cierre hasta que se vuelva a cerrar.
+ */
+export async function reabrirMes(propiedadId: string, mes: string) {
+  const { rows } = await pool.query(
+    `UPDATE cierre_mes SET estado = 'en_revision' WHERE propiedad_id = $1 AND mes = $2 AND estado = 'cerrado' RETURNING *`,
+    [propiedadId, `${mes}-01`],
+  )
+  if (!rows[0]) throw new ErrorHttp(409, 'mes_no_cerrado', 'Este mes no está cerrado')
+  return rows[0]
+}
+
 export async function cerrarMes(propiedadId: string, mes: string, usuarioId: string) {
   const mesFecha = `${mes}-01`
 
@@ -74,6 +90,16 @@ export async function cerrarMes(propiedadId: string, mes: string, usuarioId: str
     const existente = existentes[0]
     if (existente?.estado === 'cerrado') {
       throw new ErrorHttp(409, 'mes_cerrado', 'Este mes ya está cerrado')
+    }
+
+    const { rows: ingresos } = await cliente.query(
+      `SELECT 1 FROM movimiento
+       WHERE propiedad_id = $1 AND tipo = 'ingreso' AND fecha >= $2::date AND fecha < $2::date + INTERVAL '1 month'
+       LIMIT 1`,
+      [propiedadId, mesFecha],
+    )
+    if (!ingresos.length) {
+      throw new ErrorHttp(422, 'mes_sin_ingresos', 'No se puede cerrar el mes sin ingresos: registra al menos uno y vuelve a intentarlo')
     }
 
     const { rows: resumenRows } = await cliente.query(

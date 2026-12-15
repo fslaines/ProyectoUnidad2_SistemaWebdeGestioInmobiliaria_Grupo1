@@ -5,6 +5,7 @@ import { AvisoConfirmacion } from '../components/Confirmacion'
 import { Confirmacion } from '../components/Dialogo'
 import { Liquidacion, textoSaldo, type DatosLiquidacion } from '../components/Liquidacion'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio, IndicadorActualizando } from '../components/Estados'
+import { useAuth } from '../context/AuthContext'
 import { useConfirmacion } from '../hooks/useConfirmacion'
 import { useConsulta } from '../hooks/useConsulta'
 import { mensajeError, moneda, mes as nombreMes, mesActual } from '../lib/formato'
@@ -14,6 +15,7 @@ interface EstadoCierre {
   propiedad_nombre: string
   estado: 'abierto' | 'en_revision' | 'cerrado'
   cerrado_en: string | null
+  tiene_ingresos: boolean
   liquidacion_comision: string | null
   liquidacion_recibido: string | null
   liquidacion_saldo: string | null
@@ -34,6 +36,10 @@ export function Cierre() {
   const [error, setError] = useState<string | null>(null)
   const [procesando, setProcesando] = useState<string | null>(null)
   const [filaCerrar, setFilaCerrar] = useState<EstadoCierre | null>(null)
+  const [filaReabrir, setFilaReabrir] = useState<EstadoCierre | null>(null)
+  const { sesion } = useAuth()
+  // Misma regla que el servidor: reabrir un mes cerrado es exclusivo del administrador general.
+  const puedeReabrir = sesion?.rol === 'administrador'
   const { mensaje: confirmacion, confirmar } = useConfirmacion()
 
   const consulta = useConsulta(() => api.get<EstadoCierre[]>('/cierre', { params: { mes } }).then((r) => r.data), [mes])
@@ -81,6 +87,22 @@ export function Cierre() {
     }
   }
 
+  async function reabrirMes() {
+    if (!filaReabrir) return
+    setError(null)
+    setProcesando(filaReabrir.propiedad_id)
+    try {
+      await api.patch(`/cierre/${filaReabrir.propiedad_id}/reabrir`, { mes })
+      confirmar(`${filaReabrir.propiedad_nombre}: ${periodo} se reabrió y quedó en revisión.`)
+      setFilaReabrir(null)
+      await consulta.recargar()
+    } catch (fallo) {
+      setError(mensajeError(fallo, 'No se pudo reabrir el mes.'))
+    } finally {
+      setProcesando(null)
+    }
+  }
+
   return (
     <div className="pagina">
       <div className="encabezado-pagina">
@@ -102,7 +124,7 @@ export function Cierre() {
         <IndicadorActualizando activo={consulta.actualizando} />
       </div>
 
-      {error && !filaCerrar && (
+      {error && !filaCerrar && !filaReabrir && (
         <p className="alerta alerta--error" role="alert">
           {error}
         </p>
@@ -141,6 +163,11 @@ export function Cierre() {
                   </td>
                   <td>
                     <span className={`etiqueta ${ETIQUETA_ESTADO[fila.estado].clase}`}>{ETIQUETA_ESTADO[fila.estado].texto}</span>
+                    {fila.estado !== 'cerrado' && !fila.tiene_ingresos && (
+                      <span className="celda-detalle" id={`sin-ingresos-${fila.propiedad_id}`}>
+                        Sin ingresos registrados: no se puede cerrar
+                      </span>
+                    )}
                   </td>
                   <td className="cifra">
                     {fila.liquidacion_saldo != null ? (
@@ -155,7 +182,7 @@ export function Cierre() {
                       <span className="texto-suave">Sin liquidación</span>
                     )}
                   </td>
-                  <td className="col-secundaria">{fila.cerrado_en ? formatoFechaHora.format(new Date(fila.cerrado_en)) : '—'}</td>
+                  <td className="col-secundaria">{fila.estado === 'cerrado' && fila.cerrado_en ? formatoFechaHora.format(new Date(fila.cerrado_en)) : '—'}</td>
                   <td className="celda-acciones">
                     <div className="acciones-fila">
                       {fila.estado === 'abierto' && (
@@ -174,8 +201,22 @@ export function Cierre() {
                           type="button"
                           className="boton-secundario boton-pequeno"
                           onClick={() => abrirCierre(fila)}
+                          disabled={!fila.tiene_ingresos}
+                          aria-describedby={fila.tiene_ingresos ? undefined : `sin-ingresos-${fila.propiedad_id}`}
                         >
                           Cerrar mes<span className="sr-only"> de {fila.propiedad_nombre}</span>
+                        </button>
+                      )}
+                      {fila.estado === 'cerrado' && puedeReabrir && (
+                        <button
+                          type="button"
+                          className="boton-secundario boton-pequeno"
+                          onClick={() => {
+                            setError(null)
+                            setFilaReabrir(fila)
+                          }}
+                        >
+                          Reabrir mes<span className="sr-only"> de {fila.propiedad_nombre}</span>
                         </button>
                       )}
                     </div>
@@ -202,6 +243,7 @@ export function Cierre() {
           </p>
           <p>
             Los ingresos, egresos e informes de ese período quedarán en solo lectura y no se podrán registrar ni editar.
+            Después, solo el administrador general podrá reabrir el mes.
           </p>
           {liquidacionCerrar && liquidacionCerrar.liquidacion.length > 0 && (
             <>
@@ -211,6 +253,26 @@ export function Cierre() {
               <Liquidacion datos={liquidacionCerrar} />
             </>
           )}
+        </Confirmacion>
+      )}
+
+      {filaReabrir && (
+        <Confirmacion
+          titulo={`¿Reabrir ${periodo}?`}
+          textoConfirmar="Reabrir mes"
+          peligro
+          procesando={procesando === filaReabrir.propiedad_id}
+          error={error}
+          onConfirmar={reabrirMes}
+          onCancelar={() => {
+            setError(null)
+            setFilaReabrir(null)
+          }}
+        >
+          <p>
+            <strong>{periodo}</strong> de <strong>{filaReabrir.propiedad_nombre}</strong> volverá a «En revisión»: se podrán
+            registrar y editar sus ingresos, egresos e informes hasta que se cierre de nuevo.
+          </p>
         </Confirmacion>
       )}
     </div>

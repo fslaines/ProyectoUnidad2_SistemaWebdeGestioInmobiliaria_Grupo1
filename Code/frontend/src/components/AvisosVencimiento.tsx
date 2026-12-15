@@ -4,6 +4,7 @@ import { Icono } from './Icono'
 
 export interface AlertaContrato {
   id: string
+  propiedad_id: string
   propiedad_nombre: string
   fecha_vencimiento: string
 }

@@ -1,0 +1,560 @@
+/* =====================================================================================
+   Piezas del rediseño «iOS + cristal»: fondo con manchas de color, marca, barra inferior en
+   móvil, maqueta isométrica y tarjetas. Los colores salen de tokens.css.
+
+   Las tarjetas NO usan backdrop-filter: el fondo ya es un degradado suave, así que desenfocarlo
+   no se notaría y solo costaría rendimiento. El desenfoque queda para lo que flota sobre contenido.
+   ===================================================================================== */
+
+/* ---------- Fondo ---------- */
+
+.fondo-vivo {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--color-fondo), var(--color-fondo-fin));
+}
+
+.fondo-vivo span {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--mancha), transparent);
+  animation: deriva 22s ease-in-out infinite alternate;
+}
+
+.fondo-vivo span:nth-child(1) {
+  --mancha: var(--color-halo-salvia);
+  width: 760px;
+  height: 760px;
+  left: -240px;
+  top: -260px;
+}
+
+.fondo-vivo span:nth-child(2) {
+  --mancha: var(--color-halo-arena);
+  width: 700px;
+  height: 700px;
+  right: -220px;
+  top: 2%;
+  animation-delay: -6s;
+}
+
+.fondo-vivo span:nth-child(3) {
+  --mancha: var(--color-halo-agua);
+  width: 640px;
+  height: 640px;
+  left: 28%;
+  bottom: -300px;
+  animation-delay: -12s;
+}
+
+@keyframes deriva {
+  to {
+    transform: translate(60px, 40px) scale(1.12);
+  }
+}
+
+/* ---------- Marca ---------- */
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.marca__logo {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--color-primario-oscuro);
+  color: var(--color-boton-texto);
+  box-shadow: inset 0 1px 0 rgba(var(--rgb-brillo), 0.25);
+}
+
+.marca__acento {
+  color: var(--color-primario-oscuro);
+}
+
+/* ---------- Avatar ---------- */
+
+.avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-exito-fondo);
+  color: var(--color-primario-oscuro);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* ---------- Barra inferior (solo móvil) ---------- */
+
+.barra-inferior {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .barra-inferior {
+    position: fixed;
+    z-index: 30;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    height: 66px;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 1px solid var(--vidrio-borde);
+    background: rgba(var(--rgb-brillo), 0.78);
+    backdrop-filter: blur(22px) saturate(180%);
+    box-shadow: var(--vidrio-sombra);
+  }
+
+  .barra-inferior a,
+  .barra-inferior button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0 2px;
+    border-radius: 999px;
+    background: none;
+    box-shadow: none;
+    color: var(--color-texto-suave);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+
+  .barra-inferior a.active {
+    color: var(--color-primario-oscuro);
+    background: var(--color-seleccion);
+  }
+
+  .barra-inferior span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Maqueta isométrica ---------- */
+
+.maqueta {
+  position: relative;
+  width: 100%;
+}
+
+.maqueta__dibujo {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.maqueta--flotante {
+  animation: flotar 7s ease-in-out infinite;
+}
+
+@keyframes flotar {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.maqueta__etiqueta {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  min-height: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--vidrio-borde);
+  background: rgba(var(--rgb-brillo), 0.86);
+  box-shadow: 0 6px 16px rgba(var(--rgb-sombra), 0.14);
+  color: var(--color-texto);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+button.maqueta__etiqueta--accion {
+  gap: 4px;
+  min-height: 36px;
+  color: var(--color-primario-oscuro);
+}
+
+button.maqueta__etiqueta--accion:hover {
+  background: var(--color-superficie);
+  box-shadow: 0 10px 22px rgba(var(--rgb-sombra), 0.2);
+  transform: translate(-50%, -110%);
+}
+
+/* ---------- Filas clave / valor dentro de tarjetas ---------- */
+
+.filas {
+  margin: 0;
+  border-radius: 18px;
+  background: rgba(var(--rgb-brillo), 0.55);
+  overflow: hidden;
+}
+
+.filas > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 9px 14px;
+  font-size: 14px;
+}
+
+.filas > div + div {
+  border-top: 1px solid rgba(var(--rgb-sombra), 0.08);
+}
+
+.filas dt {
+  color: var(--color-texto-suave);
+}
+
+.filas dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Resumen: inmueble destacado y tarjetas dobles ---------- */
+
+.destacado {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  padding: 22px;
+  margin-bottom: 18px;
+  border-radius: 30px;
+}
+
+.destacado__escena,
+.tarjeta-propiedad__escena {
+  position: relative;
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgba(var(--rgb-brillo), 0.6), color-mix(in srgb, var(--color-exito-fondo) 50%, transparent));
+}
+
+.destacado__escena {
+  padding: 30px 24px 18px;
+}
+
+.destacado__datos h2 {
+  margin: 10px 0 0;
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 1.75rem);
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.destacado__datos > p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
+.destacado__datos .filas {
+  margin: 14px 0 18px;
+}
+
+.boton-enlace-secundario {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--color-borde-fuerte);
+  background: rgba(var(--rgb-brillo), 0.7);
+  color: var(--color-texto);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.boton-enlace-secundario:hover {
+  background: var(--color-superficie);
+}
+
+.grupo-botones .boton-enlace-primario {
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0;
+}
+
+.dos-columnas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.lista-tarjeta {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lista-tarjeta li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(var(--rgb-brillo), 0.55);
+}
+
+.lista-tarjeta li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.lista-tarjeta strong {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Propiedades en tarjetas ---------- */
+
+.rejilla-propiedades {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 18px;
+  transition: opacity var(--duracion) var(--curva);
+}
+
+.tarjeta-propiedad {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border-radius: 30px;
+}
+
+.tarjeta-propiedad--inactiva .maqueta {
+  opacity: 0.5;
+  filter: grayscale(0.7);
+}
+
+.tarjeta-propiedad__escena {
+  padding: 34px 16px 10px;
+}
+
+.tarjeta-propiedad__estado {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.tarjeta-propiedad__info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 8px 4px;
+}
+
+.tarjeta-propiedad__nombre {
+  margin: 0;
+  font-size: 1.3rem;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.tarjeta-propiedad__sub {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--color-texto-suave);
+}
+
+.tarjeta-propiedad__acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.tarjeta-propiedad__acciones .boton-secundario {
+  min-height: 44px;
+}
+
+.tarjeta-propiedad__acciones .menu-acciones {
+  margin-left: auto;
+}
+
+/* El menú se abre hacia arriba: las acciones están al pie de la tarjeta. */
+.tarjeta-propiedad__acciones .menu-acciones__lista {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.tarjeta-agregar {
+  display: flex;
+}
+
+.tarjeta-agregar button {
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 300px;
+  padding: 24px;
+  border-radius: 30px;
+  border: 1.5px dashed var(--color-borde-hover);
+  background: rgba(var(--rgb-brillo), 0.22);
+  color: var(--color-texto);
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.tarjeta-agregar button:hover {
+  background: rgba(var(--rgb-brillo), 0.5);
+  box-shadow: none;
+}
+
+.tarjeta-agregar__mas {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-boton);
+  color: var(--color-boton-texto);
+}
+
+.tarjeta-agregar small {
+  max-width: 250px;
+  color: var(--color-texto-suave);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+
+.filtros-rapidos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.rejilla-propiedades + .paginador {
+  border-top: none;
+  padding-inline: 0;
+  margin-top: 12px;
+}
+
+/* Vista de tabla: con tantas columnas, las acciones pasan a dos líneas en vez de quedar cortadas. */
+.tabla--propiedades .acciones-en-linea {
+  flex-wrap: wrap;
+  min-width: 228px;
+}
+
+/* ---------- Inventario vacío ---------- */
+
+.escenario-inventario {
+  padding: 40px 30px 30px;
+  border-radius: 30px;
+  text-align: center;
+}
+
+.escenario-inventario .maqueta {
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+.escenario-inventario h2 {
+  margin: 14px 0 6px;
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+}
+
+.escenario-inventario p {
+  max-width: 470px;
+  margin: 0 auto 16px;
+  color: var(--color-texto-suave);
+}
+
+@media (max-width: 980px) {
+  .destacado {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .destacado {
+    padding: 12px;
+    border-radius: 26px;
+  }
+
+  .destacado__escena {
+    padding: 26px 8px 10px;
+  }
+
+  .destacado__datos {
+    padding: 0 8px 8px;
+  }
+
+  .escenario-inventario {
+    padding: 34px 12px 22px;
+  }
+
+  .maqueta__etiqueta {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  button.maqueta__etiqueta--accion {
+    min-height: 34px;
+  }
+
+  .filtros-rapidos .segmentado {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fondo-vivo span,
+  .maqueta--flotante {
+    animation: none;
+  }
+}
+
+@media print {
+  .fondo-vivo,
+  .barra-inferior {
+    display: none;
+  }
+}

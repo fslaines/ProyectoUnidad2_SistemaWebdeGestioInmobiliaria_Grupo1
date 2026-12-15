@@ -1,10 +1,12 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState, type CSSProperties } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { grupos } from '../config/menu'
+import { grupos, opcionesBarra } from '../config/menu'
 import { useAuth } from '../context/AuthContext'
+import { iniciales } from '../lib/formato'
 import { EsqueletoTabla } from './Estados'
 import { Icono } from './Icono'
 import { LimiteErrores } from './LimiteErrores'
+import { Marca } from './Marca'
 
 const ETIQUETA_ROL = { propietario: 'Propietario', administrador: 'Administrador', asistente: 'Asistente' } as const
 
@@ -46,23 +48,19 @@ export function Layout() {
         Saltar al contenido
       </a>
 
+      <div className="fondo-vivo" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+
       <header className="barra-movil">
-        <span className="barra-movil__marca">CasaControl</span>
-        <button
-          type="button"
-          className="boton-icono"
-          onClick={() => setMenuMovilAbierto((v) => !v)}
-          aria-expanded={menuMovilAbierto}
-          aria-controls="barra-lateral"
-          aria-label={menuMovilAbierto ? 'Cerrar menú' : 'Abrir menú'}
-        >
-          <Icono nombre={menuMovilAbierto ? 'cerrar' : 'menu'} />
-        </button>
+        <Marca />
       </header>
 
       <aside className="barra-lateral" id="barra-lateral">
         <div className="barra-lateral__cabecera">
-          <span className="barra-lateral__marca">CasaControl</span>
+          <Marca className="barra-lateral__marca" />
           <button
             type="button"
             className="boton-icono barra-lateral__alternar"
@@ -72,6 +70,14 @@ export function Layout() {
             aria-controls="navegacion-principal"
           >
             <Icono nombre="menu" />
+          </button>
+          <button
+            type="button"
+            className="boton-icono barra-lateral__cerrar"
+            onClick={() => setMenuMovilAbierto(false)}
+            aria-label="Cerrar menú"
+          >
+            <Icono nombre="cerrar" />
           </button>
         </div>
 
@@ -89,7 +95,9 @@ export function Layout() {
                     className="opcion-menu"
                     title={plegado ? opcion.etiqueta : undefined}
                   >
-                    <Icono nombre={opcion.icono} />
+                    <span className="opcion-menu__icono" style={{ '--tono': `var(--tono-${opcion.icono})` } as CSSProperties}>
+                      <Icono nombre={opcion.icono} tamano={17} />
+                    </span>
                     <span className="opcion-menu__texto">{opcion.etiqueta}</span>
                   </NavLink>
                 ))}
@@ -99,11 +107,15 @@ export function Layout() {
         </nav>
 
         <div className="tarjeta-sesion">
-          <strong>{sesion.nombre}</strong>
-          <span>{ETIQUETA_ROL[sesion.rol] ?? sesion.rol}</span>
-          <button type="button" className="boton-secundario" onClick={salir} aria-label="Cerrar sesión">
+          <span className="avatar" aria-hidden="true">
+            {iniciales(sesion.nombre)}
+          </span>
+          <div className="tarjeta-sesion__datos">
+            <strong title={sesion.nombre}>{sesion.nombre}</strong>
+            <span>{ETIQUETA_ROL[sesion.rol] ?? sesion.rol}</span>
+          </div>
+          <button type="button" className="boton-icono" onClick={salir} aria-label="Cerrar sesión" title="Cerrar sesión">
             <Icono nombre="salir" />
-            <span className="opcion-menu__texto">Salir</span>
           </button>
         </div>
       </aside>
@@ -117,6 +129,19 @@ export function Layout() {
           </Suspense>
         </LimiteErrores>
       </main>
+
+      <nav className="barra-inferior" aria-label="Accesos rápidos">
+        {opcionesBarra(sesion.permisos).map((opcion) => (
+          <NavLink key={opcion.ruta} to={opcion.ruta}>
+            <Icono nombre={opcion.icono} tamano={22} />
+            <span>{opcion.corta ?? opcion.etiqueta}</span>
+          </NavLink>
+        ))}
+        <button type="button" onClick={() => setMenuMovilAbierto(true)} aria-expanded={menuMovilAbierto} aria-controls="barra-lateral">
+          <Icono nombre="menu" tamano={22} />
+          <span>Menú</span>
+        </button>
+      </nav>
     </div>
   )
 }

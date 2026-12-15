@@ -14,10 +14,14 @@ export function esPdfValido(buffer: Buffer) {
   return buffer.subarray(0, 4).toString('latin1') === FIRMA_PDF
 }
 
-export async function guardarPdf(buffer: Buffer): Promise<string> {
+export function asegurarPdfValido(buffer: Buffer) {
   if (!esPdfValido(buffer)) {
     throw new ErrorHttp(415, 'archivo_invalido', 'El archivo debe ser un PDF válido')
   }
+}
+
+export async function guardarPdf(buffer: Buffer): Promise<string> {
+  asegurarPdfValido(buffer)
 
   await asegurarCarpetaPdfs()
   const nombre = `${randomUUID()}.pdf`

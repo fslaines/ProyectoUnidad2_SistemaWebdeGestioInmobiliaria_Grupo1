@@ -102,9 +102,9 @@ export default function EsculturaLiquida({ modo, ritmo, onListo, onFallo }: Escu
     const uInfluencia = u('uInfluencia')
 
     // Paleta desde los tokens (styles/tokens.css): una sola fuente de verdad.
-    ctx.uniform3fv(u('uBlanco'), colorDeToken('--escultura-blanco', [1, 1, 1]))
-    ctx.uniform3fv(u('uReflejo'), colorDeToken('--escultura-reflejo', [0.973, 0.98, 0.988]))
-    ctx.uniform3fv(u('uSombra'), colorDeToken('--escultura-sombra', [0.863, 0.906, 0.961]))
+    ctx.uniform3fv(u('uBlanco'), colorDeToken('--escultura-blanco', [1, 0.992, 0.976]))
+    ctx.uniform3fv(u('uReflejo'), colorDeToken('--escultura-reflejo', [0.957, 0.941, 0.91]))
+    ctx.uniform3fv(u('uSombra'), colorDeToken('--escultura-sombra', [0.812, 0.804, 0.706]))
     ctx.uniform1f(uEntrada, 1)
 
     const ambiental = modo === 'ambiental'

@@ -132,7 +132,7 @@ export function Movimientos() {
   const categoriaSeleccionada = watch('categoria')
   const depositoDirecto = !!watch('deposito_directo')
 
-  // Solo los cobros de alquiler (canon o reserva) admiten depósito directo al administrador.
+  // Solo los cobros de alquiler (valor bruto de ganancias o reserva) admiten depósito directo al administrador.
   const esCobroAlquiler =
     tipoSeleccionado === 'ingreso' && !!catalogos?.categoriaMovimiento.find((c) => c.codigo === categoriaSeleccionada)?.es_alquiler
 

@@ -14,6 +14,13 @@ export function requirePermiso(clave: keyof Permisos): RequestHandler {
   })
 }
 
+/** Para acciones reservadas a un rol concreto, sin importar la matriz de permisos. */
+export function requireRol(rol: string, mensaje: string): RequestHandler {
+  return (req, _res, next) => {
+    next(req.usuario?.rol === rol ? undefined : new ErrorHttp(403, 'sin_permiso', mensaje))
+  }
+}
+
 export function requireAlgunPermiso(claves: (keyof Permisos)[]): RequestHandler {
   return envolverAsync(async (req, _res, next) => {
     if (!req.usuario) throw new ErrorHttp(401, 'no_autenticado', 'Falta autenticación')

@@ -17,9 +17,9 @@ uniform float uEntrada;
 uniform float uVertical;      // 0 = composición horizontal (escritorio), 1 = vertical (móvil)
 uniform vec2 uPuntero;        // posición del puntero en coordenadas de escena
 uniform float uInfluencia;    // 0..1, suavizada en JS
-uniform vec3 uBlanco;         // #FFFFFF
-uniform vec3 uReflejo;        // #F8FAFC
-uniform vec3 uSombra;         // #DCE7F5
+uniform vec3 uBlanco;         // --escultura-blanco
+uniform vec3 uReflejo;        // --escultura-reflejo
+uniform vec3 uSombra;         // --escultura-sombra
 
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
@@ -61,7 +61,7 @@ vec4 superficie(vec2 p, float t, float fase, float grosor) {
   float especular = pow(max(dot(reflect(-luz, n), vec3(0.0, 0.0, 1.0)), 0.0), 14.0);
   float borde = pow(1.0 - n.z, 1.5);
 
-  // Mayoría blanca; la sombra fría solo en las caras que no reciben luz.
+  // Mayoría clara; la sombra salvia solo en las caras que no reciben luz.
   vec3 color = mix(uSombra, uBlanco, smoothstep(0.2, 0.82, difusa));
   color = mix(color, uReflejo, 0.35 * borde);
   color = mix(color, uBlanco, especular * 0.5);

@@ -54,6 +54,18 @@ export function hoyIso() {
   return `${mesActual()}-${String(hoy.getDate()).padStart(2, '0')}`
 }
 
+export const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1)
+
+// «Domingo, 13 de diciembre» con la fecha de hoy.
+export function fechaLarga() {
+  return new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
+}
+
+export function iniciales(nombre: string) {
+  const [primera = '', segunda = ''] = nombre.trim().split(/\s+/)
+  return (segunda ? primera.charAt(0) + segunda.charAt(0) : primera.slice(0, 2)).toUpperCase()
+}
+
 export function diasHasta(valor: string) {
   const hoy = aFechaUtc(hoyIso())
   return Math.round((aFechaUtc(valor).getTime() - hoy.getTime()) / 86_400_000)

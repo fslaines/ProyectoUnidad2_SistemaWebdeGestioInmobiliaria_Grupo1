@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { idSchema } from '../../utils/alcance.js'
+import { documentoOpcional } from '../../utils/documento.js'
 
 const fechaSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato AAAA-MM-DD')
 
@@ -27,9 +28,11 @@ export const crearContratoSchema = z
     dias_aviso: opcional(z.coerce.number().int().min(0, 'Los días de aviso no pueden ser negativos')),
     administrador_propiedad_id: opcional(idSchema),
     inquilino_nombre: opcional(z.string().min(1)),
-    inquilino_cedula: z.string().optional(),
+    inquilino_cedula: documentoOpcional,
     inquilino_telefono: z.string().optional(),
     inquilino_email: z.string().email().optional().or(z.literal('')),
+    // Quien registra revisó el PDF y confirma los datos que el sistema no encontró en él.
+    confirmar_diferencias: opcional(z.enum(['true', 'false'])).transform((valor) => valor === 'true'),
   })
   .superRefine((datos, ctx) => {
     const esAdministracion = datos.tipo === 'administracion'
@@ -49,6 +52,10 @@ export const crearContratoSchema = z
     }
     if (!esAdministracion && datos.administrador_propiedad_id) {
       ctx.addIssue({ code: 'custom', path: ['administrador_propiedad_id'], message: 'El administrador a cargo solo aplica al contrato de administración' })
+    }
+
+    if (esAdministracion && datos.garantia > 0) {
+      ctx.addIssue({ code: 'custom', path: ['garantia'], message: 'El contrato de administración no lleva garantía' })
     }
 
     // Misma regla que el cliente (y compatible con ck_fechas_contrato).

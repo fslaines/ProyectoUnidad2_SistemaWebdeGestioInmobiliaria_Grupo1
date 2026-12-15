@@ -50,7 +50,7 @@ async function resolverContrato(
   if (!alquiler) {
     if (monto > 0) {
       throw new ErrorHttp(422, 'deposito_invalido', 'El depósito directo solo aplica a ingresos por alquiler', {
-        deposito_directo: 'El depósito directo solo aplica a ingresos por alquiler (canon o reserva).',
+        deposito_directo: 'El depósito directo solo aplica a ingresos por alquiler (valor bruto de ganancias o reserva).',
       })
     }
     return null

@@ -5,6 +5,7 @@ import '@fontsource-variable/dm-sans'
 import './index.css'
 import './styles/tokens.css'
 import './styles/app.css'
+import './styles/maqueta.css'
 import App from './App.tsx'
 import { AuthProvider } from './context/AuthContext.tsx'
 
