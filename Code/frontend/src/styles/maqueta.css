@@ -495,6 +495,16 @@ button.maqueta__etiqueta--accion:hover {
   margin: 0 auto;
 }
 
+/* Sobre el listado de bienes: más pequeña para no alejar la tabla. */
+.escenario-inventario--compacto {
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+}
+
+.escenario-inventario--compacto .maqueta {
+  max-width: 520px;
+}
+
 .escenario-inventario h2 {
   margin: 14px 0 6px;
   font-size: 1.35rem;

@@ -65,6 +65,7 @@ export function UsuariosRoles() {
   const [modalAbierto, setModalAbierto] = useState(false)
   const [usuarioEdicion, setUsuarioEdicion] = useState<Usuario | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
+  const [verClave, setVerClave] = useState(false)
   const [errorPermiso, setErrorPermiso] = useState<string | null>(null)
   const [guardandoPermiso, setGuardandoPermiso] = useState<string | null>(null)
 
@@ -79,6 +80,7 @@ export function UsuariosRoles() {
 
   function abrirCrear() {
     setUsuarioEdicion(null)
+    setVerClave(false)
     setErrorFormulario(null)
     reset({ nombre: '', email: '', rol: 'asistente', activo: true, clave: '' })
     setModalAbierto(true)
@@ -86,6 +88,7 @@ export function UsuariosRoles() {
 
   function abrirEditar(usuario: Usuario) {
     setUsuarioEdicion(usuario)
+    setVerClave(false)
     setErrorFormulario(null)
     reset({ nombre: usuario.nombre, email: usuario.email, rol: usuario.rol, activo: usuario.activo, clave: '' })
     setModalAbierto(true)
@@ -304,7 +307,13 @@ export function UsuariosRoles() {
             )}
             <div className="campo">
               <label htmlFor="usr-clave">{usuarioEdicion ? 'Nueva contraseña (opcional)' : 'Contraseña inicial *'}</label>
-              <input type="password" autoComplete="new-password" {...propsCampo('usr-clave', errors.clave)} {...register('clave')} />
+              <div className="campo-clave">
+                <input type={verClave ? 'text' : 'password'} autoComplete="new-password" {...propsCampo('usr-clave', errors.clave)} {...register('clave')} />
+                <button type="button" className="campo-clave__alternar" onClick={() => setVerClave((v) => !v)} aria-controls="usr-clave">
+                  {verClave ? 'Ocultar' : 'Mostrar'}
+                  <span className="sr-only"> contraseña</span>
+                </button>
+              </div>
               <ErrorCampo id="usr-clave" error={errors.clave} />
             </div>
 

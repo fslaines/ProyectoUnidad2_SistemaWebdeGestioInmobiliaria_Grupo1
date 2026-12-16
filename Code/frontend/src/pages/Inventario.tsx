@@ -258,6 +258,14 @@ export function Inventario() {
       ) : (
         <>
           {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
+          {/* Con bienes ya registrados la maqueta sigue disponible para agregar más por ambiente. */}
+          {propiedadActual?.activa && (
+            <section className="escenario-inventario escenario-inventario--compacto" aria-labelledby="inv-agregar">
+              <MaquetaIso vacia={activos === 0} etiquetas onAmbiente={abrirAlta} />
+              <h2 id="inv-agregar">Agregar más bienes</h2>
+              <p>Toca un ambiente para registrar otro mueble o equipo en {propiedadNombre}.</p>
+            </section>
+          )}
           <AreaTabla etiqueta={`Bienes de ${propiedadNombre}`} actualizando={consulta.actualizando}>
             <table className="tabla tabla--responsiva">
               <thead>
