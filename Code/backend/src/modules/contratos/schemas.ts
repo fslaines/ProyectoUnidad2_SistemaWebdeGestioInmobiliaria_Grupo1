@@ -71,5 +71,12 @@ export const filtrosContratoSchema = z.object({
   propiedad_id: idSchema.optional(),
 })
 
+/** Lo ya elegido en el formulario: ayuda a reconocer la propiedad y al administrador en el PDF. */
+export const leerPdfSchema = z.object({
+  propiedad_id: opcional(idSchema),
+  propietario_id: opcional(idSchema),
+})
+
+export type LeerPdfInput = z.infer<typeof leerPdfSchema>
 export type CrearContratoInput = z.infer<typeof crearContratoSchema>
 export type FiltrosContratoInput = z.infer<typeof filtrosContratoSchema>

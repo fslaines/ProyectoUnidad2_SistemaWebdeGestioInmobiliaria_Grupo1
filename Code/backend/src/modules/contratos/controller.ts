@@ -1,8 +1,10 @@
 import { envolverAsync } from '../../utils/envolverAsync.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
-import { crearContratoSchema, filtrosContratoSchema } from './schemas.js'
+import { crearContratoSchema, filtrosContratoSchema, leerPdfSchema } from './schemas.js'
 import {
   crearContrato,
+  editarContrato,
+  leerDatosPdf,
   listarAlertasContratos,
   listarContratos,
   obtenerContrato,
@@ -28,6 +30,19 @@ export const crear = envolverAsync(async (req, res) => {
     })
   }
   res.status(201).json(await crearContrato(datos, req.file.buffer, req.usuario!))
+})
+
+// Lee los datos del PDF para completar el formulario; no guarda nada.
+export const leerPdf = envolverAsync(async (req, res) => {
+  const contexto = leerPdfSchema.parse(req.body ?? {})
+  if (!req.file) throw new ErrorHttp(415, 'archivo_invalido', 'Adjunta el contrato en PDF (máx. 10 MB)')
+  res.json(await leerDatosPdf(req.file.buffer, contexto, req.usuario!))
+})
+
+export const editar = envolverAsync(async (req, res) => {
+  const datos = crearContratoSchema.parse(req.body)
+  // Sin archivo nuevo se conserva el PDF ya guardado.
+  res.json(await editarContrato(String(req.params.id), datos, req.file?.buffer ?? null, req.usuario!))
 })
 
 export const terminar = envolverAsync(async (req, res) => {

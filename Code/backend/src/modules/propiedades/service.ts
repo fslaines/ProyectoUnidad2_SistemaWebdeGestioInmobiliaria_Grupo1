@@ -1,4 +1,5 @@
 import { pool, withTransaction } from '../../db.js'
+import { aIso } from '../contratos/estado.js'
 import type { UsuarioJwt } from '../../middlewares/auth.js'
 import { asegurarAccesoPropiedad, filtrarPorPropietario, propietarioDeSesion } from '../../utils/alcance.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
@@ -167,7 +168,7 @@ export async function crearPropiedad(datos: CrearPropiedadInput, usuario: Usuari
     // Primer período de modalidad (RN-15 / historial_modalidad), tarea 2.1.
     if (propiedad.tipo_renta) {
       await cliente.query(
-        `INSERT INTO historial_modalidad (propiedad_id, tipo_renta, desde) VALUES ($1, $2, CURRENT_DATE)`,
+        `INSERT INTO historial_modalidad (propiedad_id, tipo_renta, desde) VALUES ($1, $2, (NOW() AT TIME ZONE 'America/Guayaquil')::date)`,
         [propiedad.id, propiedad.tipo_renta],
       )
     }
@@ -248,8 +249,10 @@ export async function cambiarModalidad(propiedadId: string, datos: CambiarModali
     )
     const vigente = vigenteRows[0]
 
-    if (vigente && datos.desde <= vigente.desde) {
-      throw new ErrorHttp(409, 'fecha_invalida', 'La fecha debe ser posterior al inicio del período vigente')
+    // pg entrega DATE como objeto Date: sin pasarlo a texto la comparación nunca se cumple.
+    if (vigente && datos.desde <= aIso(vigente.desde)) {
+      const inicio = aIso(vigente.desde).split('-').reverse().join('/')
+      throw new ErrorHttp(409, 'fecha_invalida', `La fecha debe ser posterior al ${inicio}, cuando empezó la modalidad actual`)
     }
 
     if (vigente) {

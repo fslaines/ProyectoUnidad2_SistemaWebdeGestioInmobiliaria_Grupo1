@@ -18,23 +18,14 @@ import { faltaVerificarPdf, useConfirmacionPdf } from '../hooks/useConfirmacionP
 import { useConsulta } from '../hooks/useConsulta'
 import { useOpcionesPropiedades } from '../hooks/useOpcionesPropiedades'
 import { useAuth } from '../context/AuthContext'
-import { esquemaContrato, formDataContrato, VALORES_INICIALES_CONTRATO } from '../lib/contrato'
+import { esquemaContrato, formDataContrato, valoresDeContrato, VALORES_INICIALES_CONTRATO, type ContratoRegistrado } from '../lib/contrato'
 import { camposError, diasHasta, fecha, mensajeError, porcentaje, textoDiasRestantes } from '../lib/formato'
 
-interface Contrato {
-  id: string
-  propiedad_id: string
+interface Contrato extends ContratoRegistrado {
   propiedad_nombre: string
-  inquilino_nombre: string | null
   // Persona a cargo en los contratos de administración.
   administrador_nombre: string | null
   administrador_es_propietario: boolean | null
-  tipo: 'arrendamiento' | 'administracion' | 'anticresis'
-  fecha_vencimiento: string
-  garantia: string
-  porcentaje_comision: string | null
-  dias_aviso: number | null
-  estado: 'vigente' | 'vencido' | 'terminado'
 }
 
 const ETIQUETA_ESTADO: Record<Contrato['estado'], { clase: string; texto: string }> = {
@@ -92,7 +83,8 @@ export function Contratos() {
     setParams(porVencer ? { filtro: 'por-vencer' } : {}, { replace: true })
   }
 
-  // ---------- Alta ----------
+  // ---------- Alta y edición ----------
+  const [contratoEdicion, setContratoEdicion] = useState<Contrato | null>(null)
   const [modalAbierto, setModalAbierto] = useState(false)
   const [archivo, setArchivo] = useState<File | null>(null)
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null)
@@ -116,6 +108,7 @@ export function Contratos() {
   const propiedadSeleccionada = opcionesPropiedades.datos?.find((p) => p.id === watch('propiedad_id')) ?? null
 
   function abrirAlta() {
+    setContratoEdicion(null)
     setErrorFormulario(null)
     setErrorArchivo(null)
     setArchivo(null)
@@ -124,9 +117,19 @@ export function Contratos() {
     setModalAbierto(true)
   }
 
+  function abrirEditar(contrato: Contrato) {
+    setContratoEdicion(contrato)
+    setErrorFormulario(null)
+    setErrorArchivo(null)
+    setArchivo(null)
+    confirmacionPdf.reiniciar()
+    reset({ propiedad_id: contrato.propiedad_id, ...valoresDeContrato(contrato) })
+    setModalAbierto(true)
+  }
+
   async function guardarContrato(datos: FormularioContrato) {
     setErrorFormulario(null)
-    if (!archivo) {
+    if (!archivo && !contratoEdicion) {
       setErrorArchivo('Adjunta el contrato firmado en PDF.')
       return
     }
@@ -135,10 +138,12 @@ export function Contratos() {
     const formData = formDataContrato(resto, propiedad_id, archivo, confirmacionPdf.marcada)
 
     try {
-      await api.post('/contratos', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+      const opciones = { headers: { 'Content-Type': 'multipart/form-data' } }
+      if (contratoEdicion) await api.put(`/contratos/${contratoEdicion.id}`, formData, opciones)
+      else await api.post('/contratos', formData, opciones)
       setModalAbierto(false)
       const nombre = opcionesPropiedades.datos?.find((p) => p.id === datos.propiedad_id)?.nombre
-      confirmar(`Contrato${nombre ? ` de «${nombre}»` : ''} registrado.`)
+      confirmar(`Contrato${nombre ? ` de «${nombre}»` : ''} ${contratoEdicion ? 'actualizado' : 'registrado'}.`)
       await consulta.recargar()
     } catch (error) {
       if (faltaVerificarPdf(error)) confirmacionPdf.pedir()
@@ -275,7 +280,7 @@ export function Contratos() {
         <>
           {consulta.error && <EstadoError mensaje={consulta.error} onReintentar={consulta.recargar} />}
           <AreaTabla etiqueta={soloPorVencer ? 'Contratos por vencer' : 'Todos los contratos'} actualizando={consulta.actualizando}>
-            <table className="tabla tabla--responsiva">
+            <table className="tabla tabla--responsiva tabla--contratos">
               <caption className="sr-only">{soloPorVencer ? 'Contratos por vencer' : 'Todos los contratos'}</caption>
               <thead>
                 <tr>
@@ -342,6 +347,11 @@ export function Contratos() {
                             PDF<span className="sr-only"> del contrato de {contrato.propiedad_nombre}</span>
                           </button>
                           {contrato.estado !== 'terminado' && (
+                            <button type="button" className="boton-secundario boton-pequeno" onClick={() => abrirEditar(contrato)}>
+                              Editar<span className="sr-only"> contrato de {contrato.propiedad_nombre}</span>
+                            </button>
+                          )}
+                          {contrato.estado !== 'terminado' && (
                             <button type="button" className="boton-secundario boton-pequeno" onClick={() => pedirTerminar(contrato)}>
                               Terminar<span className="sr-only"> contrato de {contrato.propiedad_nombre}</span>
                             </button>
@@ -352,7 +362,12 @@ export function Contratos() {
                             etiqueta={`Acciones del contrato de ${contrato.propiedad_nombre}`}
                             acciones={[
                               { etiqueta: 'Descargar PDF', onClick: () => descargarPdf(contrato) },
-                              ...(contrato.estado !== 'terminado' ? [{ etiqueta: 'Terminar contrato', onClick: () => pedirTerminar(contrato) }] : []),
+                              ...(contrato.estado !== 'terminado'
+                                ? [
+                                    { etiqueta: 'Editar contrato', onClick: () => abrirEditar(contrato) },
+                                    { etiqueta: 'Terminar contrato', onClick: () => pedirTerminar(contrato) },
+                                  ]
+                                : []),
                             ]}
                           />
                         </div>
@@ -390,26 +405,32 @@ export function Contratos() {
       )}
 
       {modalAbierto && (
-        <Dialogo titulo="Nuevo contrato" onCerrar={() => setModalAbierto(false)} bloqueado={isSubmitting} ancho="amplio">
+        <Dialogo titulo={contratoEdicion ? `Editar contrato — ${contratoEdicion.propiedad_nombre}` : 'Nuevo contrato'} onCerrar={() => setModalAbierto(false)} bloqueado={isSubmitting} ancho="amplio">
           <form onSubmit={handleSubmit(guardarContrato)} noValidate>
-            <div className="rejilla-formulario">
-              <div className="campo">
-                <label htmlFor="propiedad_id">Propiedad *</label>
-                <select {...propsCampo('propiedad_id', errors.propiedad_id)} {...register('propiedad_id')}>
-                  <option value="">{opcionesPropiedades.cargandoInicial ? 'Cargando…' : 'Selecciona…'}</option>
-                  {/* Las propiedades libres no admiten contrato: se muestran, pero no se pueden elegir. */}
-                  {opcionesPropiedades.datos?.map((propiedad) => (
-                    <option key={propiedad.id} value={propiedad.id} disabled={propiedad.estado === 'libre' || !propiedad.activa}>
-                      {propiedad.nombre}
-                      {!propiedad.activa ? ' (inactiva)' : propiedad.estado === 'libre' ? ' (libre: sin contrato)' : ''}
-                    </option>
-                  ))}
-                </select>
-                <ErrorCampo id="propiedad_id" error={errors.propiedad_id ?? opcionesPropiedades.error} />
+            {!contratoEdicion && (
+              <div className="rejilla-formulario">
+                <div className="campo">
+                  <label htmlFor="propiedad_id">Propiedad *</label>
+                  <select {...propsCampo('propiedad_id', errors.propiedad_id)} {...register('propiedad_id')}>
+                    <option value="">{opcionesPropiedades.cargandoInicial ? 'Cargando…' : 'Selecciona…'}</option>
+                    {/* Las propiedades libres no admiten contrato: se muestran, pero no se pueden elegir. */}
+                    {opcionesPropiedades.datos?.map((propiedad) => (
+                      <option key={propiedad.id} value={propiedad.id} disabled={propiedad.estado === 'libre' || !propiedad.activa}>
+                        {propiedad.nombre}
+                        {!propiedad.activa ? ' (inactiva)' : propiedad.estado === 'libre' ? ' (libre: sin contrato)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <ErrorCampo id="propiedad_id" error={errors.propiedad_id ?? opcionesPropiedades.error} />
+                </div>
               </div>
-            </div>
+            )}
 
             <CamposContrato
+              key={contratoEdicion?.id ?? 'nuevo'}
+              edicion={!!contratoEdicion}
+              rutaPdfGuardado={contratoEdicion ? `/contratos/${contratoEdicion.id}/pdf` : undefined}
+              propiedades={contratoEdicion ? undefined : opcionesPropiedades.datos ?? undefined}
               form={formContrato}
               tipoRenta={propiedadSeleccionada?.tipo_renta}
               propietarioId={propiedadSeleccionada?.propietario_id ?? null}
@@ -424,6 +445,7 @@ export function Contratos() {
                 setErrorArchivo(problema)
               }}
               confirmacionPdf={confirmacionPdf}
+              onUsarDatosPdf={() => setErrorFormulario(null)}
             />
 
             {errorFormulario && (
@@ -437,7 +459,7 @@ export function Contratos() {
                 Cancelar
               </button>
               <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
-                {isSubmitting ? 'Guardando…' : 'Guardar contrato'}
+                {isSubmitting ? 'Guardando…' : contratoEdicion ? 'Guardar cambios' : 'Guardar contrato'}
               </button>
             </div>
           </form>

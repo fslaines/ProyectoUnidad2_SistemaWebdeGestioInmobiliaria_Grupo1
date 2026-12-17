@@ -2481,3 +2481,13 @@ input.casilla:disabled {
   font-weight: 600;
   border-top: 1px solid var(--color-borde-fuerte);
 }
+
+/* Datos del contrato completados desde su PDF. */
+.cambios-pdf {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+button.usar-datos-pdf {
+  margin-bottom: 12px;
+}

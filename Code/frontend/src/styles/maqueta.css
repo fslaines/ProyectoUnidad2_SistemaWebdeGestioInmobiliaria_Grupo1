@@ -477,6 +477,11 @@ button.maqueta__etiqueta--accion:hover {
 }
 
 /* Vista de tabla: con tantas columnas, las acciones pasan a dos líneas en vez de quedar cortadas. */
+.tabla--contratos .acciones-en-linea {
+  flex-wrap: wrap;
+  min-width: 136px;
+}
+
 .tabla--propiedades .acciones-en-linea {
   flex-wrap: wrap;
   min-width: 228px;
@@ -495,9 +500,9 @@ button.maqueta__etiqueta--accion:hover {
   margin: 0 auto;
 }
 
-/* Sobre el listado de bienes: más pequeña para no alejar la tabla. */
+/* Debajo del listado de bienes: más pequeña que la del inventario vacío. */
 .escenario-inventario--compacto {
-  margin-bottom: 20px;
+  margin-top: 20px;
   padding-bottom: 14px;
 }
 

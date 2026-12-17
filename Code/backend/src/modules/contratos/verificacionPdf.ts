@@ -28,13 +28,15 @@ export interface Diferencia {
 // Un escaneo sin OCR no trae texto (o solo restos, como un número de página).
 const MINIMO_LETRAS = 40
 
-/** Texto del PDF, o null si no se puede leer (escaneado, protegido con clave o dañado). */
+/** Texto del PDF con sus saltos de línea, o null si no se puede leer (escaneado, protegido con clave o dañado). */
 export async function leerTextoPdf(archivo: Buffer): Promise<string | null> {
   try {
     // pdf.js se queda con el arreglo que recibe: se le pasa una copia.
     const documento = await getDocumentProxy(new Uint8Array(archivo))
     try {
-      const { text } = await extractText(documento, { mergePages: true })
+      // Por páginas se conservan los saltos de línea, que separan los datos de una ficha («Predio…», «Ubicación…»).
+      const { text: paginas } = await extractText(documento, { mergePages: false })
+      const text = paginas.join('\n')
       return (text.match(/\p{L}/gu)?.length ?? 0) >= MINIMO_LETRAS ? text : null
     } finally {
       await documento.loadingTask.destroy()
@@ -46,7 +48,7 @@ export async function leerTextoPdf(archivo: Buffer): Promise<string | null> {
   }
 }
 
-function normalizar(texto: string) {
+export function normalizar(texto: string) {
   return texto
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -56,11 +58,11 @@ function normalizar(texto: string) {
 }
 
 /** Solo palabras y números separados por un espacio: ignora puntuación. */
-const soloPalabras = (texto: string) => normalizar(texto).replace(/[^a-z0-9]+/g, ' ').trim()
+export const soloPalabras = (texto: string) => normalizar(texto).replace(/[^a-z0-9]+/g, ' ').trim()
 
 // ---------- Fechas ----------
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 const UNIDADES = [
   '', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince',
   'dieciseis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidos', 'veintitres', 'veinticuatro', 'veinticinco',
@@ -68,7 +70,7 @@ const UNIDADES = [
 ]
 const DECENAS: Record<number, string> = { 3: 'treinta', 4: 'cuarenta', 5: 'cincuenta', 6: 'sesenta', 7: 'setenta', 8: 'ochenta', 9: 'noventa' }
 
-function enPalabras(n: number) {
+export function enPalabras(n: number) {
   if (n < 30) return UNIDADES[n]
   const unidad = n % 10
   return DECENAS[Math.floor(n / 10)] + (unidad ? ` y ${UNIDADES[unidad]}` : '')
@@ -95,14 +97,14 @@ function contieneFecha(texto: string, iso: string) {
 // ---------- Importes y porcentajes ----------
 
 /** Lee «1.500,00», «1,500.00», «1 500» o «500» como número. */
-function leerNumero(crudo: string) {
+export function leerNumero(crudo: string) {
   const limpio = crudo.replace(/\s/g, '')
   const decimales = limpio.match(/[.,](\d{1,2})$/)
   const entero = (decimales ? limpio.slice(0, -decimales[0].length) : limpio).replace(/[.,]/g, '')
   return Number(`${entero}.${decimales?.[1] ?? '0'}`)
 }
 
-const NUMERO = '\\d{1,3}(?:[ .,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?'
+export const NUMERO = '\\d{1,3}(?:[ .,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?'
 
 function contieneNumero(texto: string, patron: string, valor: number) {
   for (const hallado of texto.matchAll(new RegExp(patron, 'g'))) {
@@ -129,7 +131,7 @@ function contienePorcentaje(texto: string, valor: number) {
 // ---------- Personas, propiedad y tipo ----------
 
 /** Todas las palabras del nombre, en cualquier orden («Pérez Juan» = «Juan Pérez»). */
-function contieneNombre(palabras: Set<string>, nombre: string) {
+export function contieneNombre(palabras: Set<string>, nombre: string) {
   const partes = soloPalabras(nombre).split(' ').filter((parte) => parte.length > 1)
   return partes.every((parte) => palabras.has(parte))
 }
@@ -150,6 +152,12 @@ const ETIQUETA_TIPO = { arrendamiento: 'Arrendamiento', administracion: 'Adminis
 
 const formatoFecha = (iso: string) => iso.split('-').reverse().join('/')
 
+/** `frase`: el texto del PDF pasado por soloPalabras, con un espacio a cada lado. */
+export function contieneFrase(frase: string, dato: string) {
+  const buscado = soloPalabras(dato)
+  return buscado !== '' && frase.includes(` ${buscado} `)
+}
+
 /** Datos del formulario que no se encontraron en el texto del contrato. */
 export function compararConPdf(textoPdf: string, datos: DatosAVerificar): Diferencia[] {
   const texto = normalizar(textoPdf)
@@ -162,10 +170,7 @@ export function compararConPdf(textoPdf: string, datos: DatosAVerificar): Difere
 
   // La propiedad se reconoce por cualquiera de sus datos: el nombre suele ser interno de la plataforma.
   const { nombre, predio, ubicacion } = datos.propiedad
-  const propiedadEncontrada = [nombre, predio, ubicacion].some((dato) => {
-    const buscado = soloPalabras(dato)
-    return buscado !== '' && frase.includes(` ${buscado} `)
-  })
+  const propiedadEncontrada = [nombre, predio, ubicacion].some((dato) => contieneFrase(frase, dato))
   revisar(propiedadEncontrada, 'propiedad_id', 'Propiedad', `${nombre}, predio ${predio}`)
 
   revisar(PALABRA_TIPO[datos.tipo].test(texto), 'tipo', 'Tipo de contrato', ETIQUETA_TIPO[datos.tipo])

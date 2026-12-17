@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useController, useWatch, type FieldValues, type Path, type PathValue, type UseFormReturn } from 'react-hook-form'
 import { etiquetaCatalogo, type Catalogos } from '../hooks/useCatalogos'
 import type { ConfirmacionPdf } from '../hooks/useConfirmacionPdf'
+import { useDatosPdf, type CambioPdf, type InmuebleLeido, type PropiedadElegible } from '../hooks/useDatosPdf'
 import { motivoTipoIncompatible, PORCENTAJES_COMISION, reglasTipoContrato, type DatosContratoEntrada } from '../lib/contrato'
 import { limpiarDocumento } from '../lib/documento'
 import { porcentaje } from '../lib/formato'
@@ -26,6 +27,16 @@ interface CamposContratoProps<T extends FieldValues> {
   confirmacionPdf: ConfirmacionPdf
   deshabilitado?: boolean
   avisoSinPropietario?: string
+  /** Contrato ya registrado: el tipo no cambia y el PDF solo se adjunta para reemplazarlo. */
+  edicion?: boolean
+  /** Ruta del PDF ya guardado (al editar), para leer sus datos sin volver a adjuntarlo. */
+  rutaPdfGuardado?: string
+  /** Si el formulario incluye `propiedad_id`: propiedades entre las que se reconoce la del PDF. */
+  propiedades?: PropiedadElegible[]
+  /** Al volver a tomar los datos del PDF: el aviso del intento anterior ya no aplica. */
+  onUsarDatosPdf?: () => void
+  /** En «Nueva propiedad»: completa también la ficha del inmueble con el PDF. */
+  onInmueble?: (inmueble: InmuebleLeido) => CambioPdf[]
 }
 
 type CampoContrato = keyof DatosContratoEntrada
@@ -45,6 +56,11 @@ export function CamposContrato<T extends FieldValues>({
   confirmacionPdf,
   deshabilitado,
   avisoSinPropietario,
+  edicion = false,
+  rutaPdfGuardado,
+  propiedades,
+  onUsarDatosPdf,
+  onInmueble,
 }: CamposContratoProps<T>) {
   const { register, setValue, getValues, setError, clearErrors, trigger, getFieldState, control, formState } = form
   const nombre = (campo: CampoContrato) => campo as Path<T>
@@ -61,6 +77,7 @@ export function CamposContrato<T extends FieldValues>({
   // Los demás campos (fechas, comisión, inquilino, PDF…) se conservan.
   const fijadoPorRenta = useRef(false)
   useEffect(() => {
+    if (edicion) return
     const actual = (getValues(nombre('tipo')) ?? '') as string
     if (reglas.fijo) {
       if (actual !== reglas.fijo) {
@@ -100,6 +117,9 @@ export function CamposContrato<T extends FieldValues>({
 
   const { field: campoAdministrador } = useController({ name: nombre('administrador_propiedad_id'), control, disabled: deshabilitado })
 
+  const { lectura, leer, descartar } = useDatosPdf({ form, catalogos, tipoRenta, propietarioId, edicion, propiedades, onInmueble })
+  const origenPdf = archivo ?? rutaPdfGuardado
+
   const esAdministracion = tipo === 'administracion'
   const campoCedula = campo('inquilino_cedula')
 
@@ -108,7 +128,14 @@ export function CamposContrato<T extends FieldValues>({
       <div className="rejilla-formulario">
         <div className="campo">
           <label htmlFor={id('tipo')}>Tipo de contrato *</label>
-          {reglas.fijo ? (
+          {edicion ? (
+            <>
+              <input id={id('tipo')} className="campo-solo-lectura" readOnly value={etiquetaCatalogo(catalogos?.tipoContrato, tipo)} aria-describedby={id('tipo-ayuda')} />
+              <p className="campo-ayuda" id={id('tipo-ayuda')}>
+                El tipo no se puede cambiar: para eso termina este contrato y registra otro.
+              </p>
+            </>
+          ) : reglas.fijo ? (
             <>
               <input type="hidden" {...campo('tipo')} />
               <input id={id('tipo')} className="campo-solo-lectura" readOnly value={etiquetaCatalogo(catalogos?.tipoContrato, reglas.fijo)} aria-describedby={id('tipo-ayuda')} />
@@ -235,7 +262,54 @@ export function CamposContrato<T extends FieldValues>({
         />
       )}
 
-      <CampoPdf etiqueta="Contrato firmado (PDF)" obligatorio archivo={archivo} error={errorArchivo} onCambio={onArchivo} />
+      <CampoPdf etiqueta={edicion ? 'Reemplazar el PDF guardado (opcional)' : 'Contrato firmado (PDF)'} obligatorio={!edicion} archivo={archivo} error={errorArchivo}
+        onCambio={(nuevo, problema) => {
+          onArchivo(nuevo, problema)
+          if (nuevo) void leer(nuevo)
+          else descartar()
+        }}
+      />
+
+      <div aria-live="polite">
+        {lectura?.estado === 'leyendo' && <p className="campo-ayuda">Leyendo los datos del PDF…</p>}
+        {lectura?.estado === 'leido' && lectura.cambios.length > 0 && (
+          <div className="alerta alerta--info">
+            <strong>Actualizamos estos datos según el PDF. Revísalos antes de guardar:</strong>
+            <ul className="cambios-pdf">
+              {lectura.cambios.map(({ etiqueta, antes, ahora }) => (
+                <li key={etiqueta}>
+                  {etiqueta}: {antes !== null && <>{antes} → </>}
+                  <strong>{ahora}</strong>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {lectura?.estado === 'leido' && lectura.cambios.length === 0 && (
+          <p className="alerta alerta--info">
+            {lectura.hayDatos ? 'Los datos que reconocimos en el PDF coinciden con el formulario.' : 'No reconocimos datos del contrato en el PDF: llena los campos a mano.'}
+          </p>
+        )}
+        {lectura?.estado === 'leido' && lectura.nota && <p className="alerta alerta--conexion">{lectura.nota}</p>}
+        {lectura?.estado === 'ilegible' && (
+          <p className="alerta alerta--conexion">Este PDF no tiene texto que se pueda leer (puede ser un escaneo): llena los campos a mano.</p>
+        )}
+        {lectura?.estado === 'error' && <p className="alerta alerta--conexion">{lectura.mensaje} Puedes llenar los campos a mano.</p>}
+      </div>
+
+      {confirmacionPdf.pedida && origenPdf && lectura?.estado !== 'ilegible' && (
+        <button
+          type="button"
+          className="boton-secundario boton-pequeno usar-datos-pdf"
+          disabled={deshabilitado || lectura?.estado === 'leyendo'}
+          onClick={() => {
+            onUsarDatosPdf?.()
+            void leer(origenPdf)
+          }}
+        >
+          Usar los datos del PDF
+        </button>
+      )}
 
       {confirmacionPdf.pedida && (
         <div className="campo campo--casilla">

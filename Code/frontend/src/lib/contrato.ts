@@ -104,6 +104,40 @@ export const VALORES_INICIALES_CONTRATO: DatosContratoEntrada = {
   inquilino_email: '',
 }
 
+/** Contrato ya registrado, con lo que hace falta para editarlo. */
+export interface ContratoRegistrado {
+  id: string
+  propiedad_id: string
+  tipo: TipoContrato
+  fecha_firma: string
+  fecha_inicio: string
+  fecha_vencimiento: string
+  garantia: string
+  porcentaje_comision: string | null
+  administrador_propiedad_id: string | null
+  dias_aviso: number | null
+  inquilino_nombre: string | null
+  inquilino_cedula: string | null
+  estado: 'vigente' | 'vencido' | 'terminado'
+}
+
+/** Valores del formulario para editar un contrato registrado. */
+export function valoresDeContrato(contrato: ContratoRegistrado): DatosContratoEntrada {
+  return {
+    ...VALORES_INICIALES_CONTRATO,
+    tipo: contrato.tipo,
+    fecha_firma: contrato.fecha_firma.slice(0, 10),
+    fecha_inicio: contrato.fecha_inicio.slice(0, 10),
+    fecha_vencimiento: contrato.fecha_vencimiento.slice(0, 10),
+    garantia: Number(contrato.garantia),
+    porcentaje_comision: contrato.porcentaje_comision == null ? '' : String(Number(contrato.porcentaje_comision)),
+    administrador_propiedad_id: contrato.administrador_propiedad_id ?? '',
+    dias_aviso: contrato.dias_aviso == null ? '' : String(contrato.dias_aviso),
+    inquilino_nombre: contrato.inquilino_nombre ?? '',
+    inquilino_cedula: contrato.inquilino_cedula ?? '',
+  }
+}
+
 /**
  * Tipos de contrato que admite una propiedad según su tipo de renta (mismas reglas que el backend):
  * - Anticresis no se elige como contrato: se registra con el tipo de renta «Anticresis» y el contrato
@@ -124,10 +158,10 @@ export function motivoTipoIncompatible(tipo: string, tipoRenta: string | null | 
   return 'Este tipo de contrato no aplica al tipo de renta elegido. Elige otro.'
 }
 
-// Cuerpo multipart que espera POST /api/contratos. Solo envía los campos que aplican al tipo:
+// Cuerpo multipart que esperan POST y PUT /api/contratos (al editar, sin archivo se conserva el PDF guardado). Solo envía los campos que aplican al tipo:
 // los datos ocultos (p. ej. comisión al cambiar a arrendamiento) se conservan en el formulario, no se envían.
 // `confirmado`: quien registra ya revisó contra el PDF los datos que el servidor no encontró en él.
-export function formDataContrato(datos: DatosContrato, propiedadId: string, archivo: File, confirmado = false) {
+export function formDataContrato(datos: DatosContrato, propiedadId: string, archivo: File | null, confirmado = false) {
   const esAdministracion = datos.tipo === 'administracion'
   const soloAdministracion = new Set(['porcentaje_comision', 'administrador_propiedad_id'])
   const soloInquilino = new Set(['inquilino_nombre', 'inquilino_cedula', 'inquilino_telefono', 'inquilino_email'])
@@ -142,6 +176,6 @@ export function formDataContrato(datos: DatosContrato, propiedadId: string, arch
     formData.append(clave, String(valor))
   }
   if (confirmado) formData.append('confirmar_diferencias', 'true')
-  formData.append('pdf', archivo)
+  if (archivo) formData.append('pdf', archivo)
   return formData
 }
