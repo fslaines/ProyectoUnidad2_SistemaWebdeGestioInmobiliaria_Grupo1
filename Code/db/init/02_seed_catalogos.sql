@@ -51,7 +51,7 @@ INSERT INTO catalogo_tipo_novedad (codigo, etiqueta, orden) VALUES
 -- administrador: ve y administra todo, incluida la gestión de usuarios y catálogos.
 -- propietario: todo lo operativo sobre sus propiedades, sin administrar usuarios ni catálogos.
 -- asistente/contador: solo movimientos, reportes y cierre de mes (no contratos, no usuarios).
-INSERT INTO permisos_rol (rol, propiedades, contratos, inventario, movimientos, informes, reportes, cierre, usuarios, catalogos) VALUES
-    ('administrador', TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE),
-    ('propietario',   TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  FALSE, FALSE),
-    ('asistente',     FALSE, FALSE, FALSE, TRUE,  FALSE, TRUE,  TRUE,  FALSE, FALSE);
+INSERT INTO permisos_rol (rol, etiqueta, sistema, propiedades, contratos, inventario, movimientos, informes, reportes, cierre, usuarios, catalogos) VALUES
+    ('administrador', 'Administrador', TRUE, TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE),
+    ('propietario',   'Propietario',   TRUE, TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  FALSE, FALSE),
+    ('asistente',     'Asistente',     TRUE, FALSE, FALSE, FALSE, TRUE,  FALSE, TRUE,  TRUE,  FALSE, FALSE);

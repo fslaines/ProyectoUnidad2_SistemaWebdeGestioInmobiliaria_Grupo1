@@ -3,7 +3,14 @@ import { pool } from '../../db.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { CrearUsuarioInput, EditarUsuarioInput } from './schemas.js'
 
-const COLUMNAS_PUBLICAS = 'id, nombre, email, rol, activo, creado_en' // nunca password_hash
+// nunca password_hash
+const COLUMNAS_PUBLICAS = `id, nombre, email, rol, activo, creado_en,
+  (SELECT r.etiqueta FROM permisos_rol r WHERE r.rol = usuario.rol) AS rol_nombre`
+
+async function asegurarRol(rol: string) {
+  const { rowCount } = await pool.query('SELECT 1 FROM permisos_rol WHERE rol = $1', [rol])
+  if (!rowCount) throw new ErrorHttp(400, 'datos_invalidos', 'El rol elegido no existe', { rol: 'Elige un rol de la lista' })
+}
 
 export async function listarUsuarios() {
   const { rows } = await pool.query(`SELECT ${COLUMNAS_PUBLICAS} FROM usuario ORDER BY creado_en DESC`)
@@ -11,6 +18,7 @@ export async function listarUsuarios() {
 }
 
 export async function crearUsuario(datos: CrearUsuarioInput) {
+  await asegurarRol(datos.rol)
   const hash = await bcrypt.hash(datos.clave, 10)
   const { rows } = await pool.query(
     `INSERT INTO usuario (nombre, email, password_hash, rol)
@@ -38,6 +46,8 @@ export async function editarUsuario(id: string, datos: EditarUsuarioInput) {
   if (actual.rol === 'administrador' && vaADesactivar && (await esUltimoAdminActivo(id))) {
     throw new ErrorHttp(409, 'ultimo_admin', 'No se puede desactivar al último administrador activo')
   }
+
+  if (datos.rol !== undefined) await asegurarRol(datos.rol)
 
   const sets: string[] = []
   const valores: unknown[] = []

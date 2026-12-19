@@ -16,8 +16,8 @@ export function Ayuda() {
           <h2 id="ayuda-cuenta">¿Cómo obtengo una cuenta?</h2>
           <p>
             CasaControl funciona en piloto privado y no tiene registro abierto. El administrador de tu organización crea
-            cada usuario desde <strong>Usuarios y roles</strong> y le asigna un rol (propietario, administrador o
-            asistente). Pídele que te dé de alta con tu correo.
+            cada usuario desde <strong>Usuarios y roles</strong> y le asigna un rol (propietario, administrador,
+            asistente u otro que haya creado). Pídele que te dé de alta con tu correo.
           </p>
         </section>
 

@@ -1,10 +1,11 @@
 import { Router } from 'express'
 import { requireAuth } from '../../middlewares/auth.js'
-import { requirePermiso } from '../../middlewares/permiso.js'
-import { actualizar, listar } from './controller.js'
+import { requirePermiso, requireRol } from '../../middlewares/permiso.js'
+import { actualizar, crear, listar } from './controller.js'
 
 export const rutasRoles = Router()
 
 rutasRoles.use(requireAuth, requirePermiso('usuarios'))
 rutasRoles.get('/', listar)
+rutasRoles.post('/', requireRol('administrador', 'Solo el administrador puede crear roles'), crear)
 rutasRoles.put('/:rol', actualizar)

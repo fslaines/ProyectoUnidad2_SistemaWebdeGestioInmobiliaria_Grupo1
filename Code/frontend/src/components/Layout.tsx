@@ -8,8 +8,6 @@ import { Icono } from './Icono'
 import { LimiteErrores } from './LimiteErrores'
 import { Marca } from './Marca'
 
-const ETIQUETA_ROL = { propietario: 'Propietario', administrador: 'Administrador', asistente: 'Asistente' } as const
-
 export function Layout() {
   const { sesion, cerrarSesion } = useAuth()
   const navigate = useNavigate()
@@ -112,7 +110,7 @@ export function Layout() {
           </span>
           <div className="tarjeta-sesion__datos">
             <strong title={sesion.nombre}>{sesion.nombre}</strong>
-            <span>{ETIQUETA_ROL[sesion.rol] ?? sesion.rol}</span>
+            <span>{sesion.rol_nombre}</span>
           </div>
           <button type="button" className="boton-icono" onClick={salir} aria-label="Cerrar sesión" title="Cerrar sesión">
             <Icono nombre="salir" />

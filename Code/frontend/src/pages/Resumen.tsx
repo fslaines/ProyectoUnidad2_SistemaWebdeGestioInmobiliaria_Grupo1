@@ -5,7 +5,7 @@ import { AvisosVencimiento, type AlertaContrato } from '../components/AvisosVenc
 import { EstadoError } from '../components/Estados'
 import { Icono } from '../components/Icono'
 import { MaquetaIso } from '../components/MaquetaIso'
-import { useAuth, type Rol } from '../context/AuthContext'
+import { useAuth } from '../context/AuthContext'
 import { etiquetaCatalogo, useCatalogos } from '../hooks/useCatalogos'
 import { useConsulta } from '../hooks/useConsulta'
 import { conMayuscula, diasHasta, fecha, fechaLarga, iniciales, mes as nombreMes, mesActual, moneda, textoDiasRestantes } from '../lib/formato'
@@ -37,7 +37,7 @@ interface FilaCierre {
 interface UsuarioEquipo {
   id: string
   nombre: string
-  rol: Rol
+  rol_nombre: string
   activo: boolean
 }
 
@@ -48,7 +48,6 @@ const ETIQUETA_CIERRE = {
 } as const
 
 const CLASE_ESTADO: Record<string, string> = { rentada: 'etiqueta--activo', libre: 'etiqueta--info', mantenimiento: 'etiqueta--advertencia' }
-const ETIQUETA_ROL: Record<Rol, string> = { propietario: 'Propietario', administrador: 'Administrador', asistente: 'Asistente' }
 const FILAS_TARJETA = 4
 
 const formatoFechaHora = new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeStyle: 'short' })
@@ -328,7 +327,7 @@ export function Resumen() {
                     </span>
                     <div>
                       <strong>{usuario.nombre}</strong>
-                      <span className="celda-detalle">{ETIQUETA_ROL[usuario.rol]}</span>
+                      <span className="celda-detalle">{usuario.rol_nombre}</span>
                     </div>
                     <span className={`etiqueta ${usuario.activo ? 'etiqueta--activo' : 'etiqueta--inactivo'}`}>{usuario.activo ? 'Activo' : 'Inactivo'}</span>
                   </li>

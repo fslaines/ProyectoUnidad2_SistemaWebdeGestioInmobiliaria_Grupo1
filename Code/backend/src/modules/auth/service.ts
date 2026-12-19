@@ -47,7 +47,8 @@ export async function iniciarSesion(email: string, clave: string, captcha: strin
   revisarBloqueo(email)
 
   const { rows } = await pool.query(
-    'SELECT id, nombre, password_hash, rol, activo FROM usuario WHERE email = $1',
+    `SELECT u.id, u.nombre, u.password_hash, u.rol, r.etiqueta AS rol_nombre, u.activo
+     FROM usuario u JOIN permisos_rol r ON r.rol = u.rol WHERE u.email = $1`,
     [email],
   )
   const usuario = rows[0]
@@ -77,11 +78,21 @@ export async function iniciarSesion(email: string, clave: string, captcha: strin
   )
   const permisos = await obtenerPermisos(usuario.rol)
 
-  return { token, nombre: usuario.nombre as string, rol: usuario.rol as string, permisos }
+  return {
+    token,
+    nombre: usuario.nombre as string,
+    rol: usuario.rol as string,
+    rol_nombre: usuario.rol_nombre as string,
+    permisos,
+  }
 }
 
 export async function obtenerSesion(usuarioId: string) {
-  const { rows } = await pool.query('SELECT nombre, rol, activo FROM usuario WHERE id = $1', [usuarioId])
+  const { rows } = await pool.query(
+    `SELECT u.nombre, u.rol, r.etiqueta AS rol_nombre, u.activo
+     FROM usuario u JOIN permisos_rol r ON r.rol = u.rol WHERE u.id = $1`,
+    [usuarioId],
+  )
   const usuario = rows[0]
 
   if (!usuario || !usuario.activo) {
@@ -89,5 +100,5 @@ export async function obtenerSesion(usuarioId: string) {
   }
 
   const permisos = await obtenerPermisos(usuario.rol)
-  return { nombre: usuario.nombre as string, rol: usuario.rol as string, permisos }
+  return { nombre: usuario.nombre as string, rol: usuario.rol as string, rol_nombre: usuario.rol_nombre as string, permisos }
 }

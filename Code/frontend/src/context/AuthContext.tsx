@@ -13,11 +13,13 @@ export interface Permisos {
   catalogos: boolean
 }
 
-export type Rol = 'propietario' | 'administrador' | 'asistente'
+// Código del rol: 'administrador', 'propietario', 'asistente' o uno creado por el administrador.
+export type Rol = string
 
 export interface Sesion {
   nombre: string
   rol: Rol
+  rol_nombre: string
   permisos: Permisos
 }
 
@@ -60,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function iniciarSesion(email: string, clave: string, captcha: string) {
     const { data } = await api.post('/auth/login', { email, clave, captcha })
     sessionStorage.setItem('token', data.token)
-    const nueva: Sesion = { nombre: data.nombre, rol: data.rol, permisos: data.permisos }
+    const nueva: Sesion = { nombre: data.nombre, rol: data.rol, rol_nombre: data.rol_nombre, permisos: data.permisos }
     setSesion(nueva)
     return nueva
   }

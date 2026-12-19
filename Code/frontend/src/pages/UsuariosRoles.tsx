@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { api } from '../api/cliente'
 import { AvisoConfirmacion } from '../components/Confirmacion'
 import { Dialogo } from '../components/Dialogo'
+import { DialogoNuevoRol } from '../components/DialogoNuevoRol'
 import { ErrorCampo, propsCampo } from '../components/ErrorCampo'
 import { AreaTabla, EsqueletoTabla, EstadoError, EstadoVacio } from '../components/Estados'
 import { Icono } from '../components/Icono'
@@ -18,10 +19,11 @@ interface Usuario {
   nombre: string
   email: string
   rol: Rol
+  rol_nombre: string
   activo: boolean
 }
 
-type FilaPermisoRol = Permisos & { rol: Rol }
+type FilaPermisoRol = Permisos & { rol: Rol; etiqueta: string }
 
 const PERMISOS: { clave: keyof Permisos; etiqueta: string }[] = [
   { clave: 'propiedades', etiqueta: 'Propiedades' },
@@ -35,17 +37,10 @@ const PERMISOS: { clave: keyof Permisos; etiqueta: string }[] = [
   { clave: 'catalogos', etiqueta: 'Catálogos' },
 ]
 
-const ROLES: { rol: Rol; etiqueta: string }[] = [
-  { rol: 'administrador', etiqueta: 'Administrador' },
-  { rol: 'propietario', etiqueta: 'Propietario' },
-  { rol: 'asistente', etiqueta: 'Asistente' },
-]
-const etiquetaRol = (rol: Rol) => ROLES.find((r) => r.rol === rol)?.etiqueta ?? rol
-
 const esquemaUsuario = z.object({
   nombre: z.string().trim().min(1, 'El nombre es obligatorio'),
   email: z.string().trim().email('Revisa el correo electrónico'),
-  rol: z.enum(['propietario', 'administrador', 'asistente']),
+  rol: z.string().min(1, 'Elige un rol'),
   activo: z.boolean(),
   clave: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').optional().or(z.literal('')),
 })
@@ -60,9 +55,11 @@ export function UsuariosRoles() {
   const usuarios = consulta.datos?.usuarios ?? []
   const [permisosLocales, setPermisosLocales] = useState<FilaPermisoRol[] | null>(null)
   const permisosRol = permisosLocales ?? consulta.datos?.roles ?? []
+  const etiquetaRol = (rol: Rol) => permisosRol.find((r) => r.rol === rol)?.etiqueta ?? rol
 
   const { mensaje: confirmacion, confirmar } = useConfirmacion()
   const [modalAbierto, setModalAbierto] = useState(false)
+  const [modalRolAbierto, setModalRolAbierto] = useState(false)
   const [usuarioEdicion, setUsuarioEdicion] = useState<Usuario | null>(null)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
   const [verClave, setVerClave] = useState(false)
@@ -115,6 +112,13 @@ export function UsuariosRoles() {
     } catch (error) {
       setErrorFormulario(mensajeError(error, 'No se pudo guardar el usuario.'))
     }
+  }
+
+  async function alCrearRol(nombre: string) {
+    setModalRolAbierto(false)
+    confirmar(`Rol ${nombre} creado. Ya puedes asignarlo a un usuario.`)
+    await consulta.recargar()
+    setPermisosLocales(null)
   }
 
   async function cambiarPermiso(rol: Rol, clave: keyof Permisos, valor: boolean) {
@@ -182,7 +186,7 @@ export function UsuariosRoles() {
                           <span className="celda-detalle-movil">{usuario.email}</span>
                         </td>
                         <td className="col-secundaria">{usuario.email}</td>
-                        <td>{etiquetaRol(usuario.rol)}</td>
+                        <td>{usuario.rol_nombre}</td>
                         <td>
                           <span className={`etiqueta ${usuario.activo ? 'etiqueta--activo' : 'etiqueta--neutral'}`}>
                             {usuario.activo ? 'Activo' : 'Inactivo'}
@@ -202,9 +206,16 @@ export function UsuariosRoles() {
           </section>
 
           <section className="seccion" aria-labelledby="matriz-titulo">
-            <h2 id="matriz-titulo" className="seccion__titulo">
-              Permisos por rol
-            </h2>
+            <div className="encabezado-pagina">
+              <h2 id="matriz-titulo" className="seccion__titulo">
+                Permisos por rol
+              </h2>
+              {sesion?.rol === 'administrador' && (
+                <button type="button" className="boton-secundario" onClick={() => setModalRolAbierto(true)}>
+                  <Icono nombre="mas" /> Nuevo rol
+                </button>
+              )}
+            </div>
             <p className="seccion__ayuda">Cada cambio se guarda al marcarlo y el servidor lo aplica de inmediato; el menú de esos usuarios se actualiza al recargar la página.</p>
             {errorPermiso && (
               <p className="alerta alerta--error" role="alert">
@@ -216,7 +227,7 @@ export function UsuariosRoles() {
                 <thead>
                   <tr>
                     <th scope="col">Módulo</th>
-                    {ROLES.map(({ rol, etiqueta }) => (
+                    {permisosRol.map(({ rol, etiqueta }) => (
                       <th scope="col" key={rol}>
                         {etiqueta}
                       </th>
@@ -227,8 +238,8 @@ export function UsuariosRoles() {
                   {PERMISOS.map(({ clave, etiqueta }) => (
                     <tr key={clave}>
                       <th scope="row">{etiqueta}</th>
-                      {ROLES.map(({ rol, etiqueta: etiquetaR }) => {
-                        const fila = permisosRol.find((p) => p.rol === rol)
+                      {permisosRol.map((fila) => {
+                        const { rol, etiqueta: etiquetaR } = fila
                         // Nadie puede quitarse a sí mismo el acceso a esta pantalla.
                         const propio = clave === 'usuarios' && sesion?.rol === rol
                         return (
@@ -236,8 +247,8 @@ export function UsuariosRoles() {
                             <input
                               type="checkbox"
                               className="casilla"
-                              checked={!!fila?.[clave]}
-                              disabled={!fila || propio || guardandoPermiso === `${rol}-${clave}`}
+                              checked={fila[clave]}
+                              disabled={propio || guardandoPermiso === `${rol}-${clave}`}
                               aria-label={`${etiquetaR}: ${etiqueta}`}
                               title={propio ? 'No puedes quitar este permiso a tu propio rol' : undefined}
                               onChange={(evento) => cambiarPermiso(rol, clave, evento.target.checked)}
@@ -253,6 +264,8 @@ export function UsuariosRoles() {
           </section>
         </>
       )}
+
+      {modalRolAbierto && <DialogoNuevoRol modulos={PERMISOS} onCerrar={() => setModalRolAbierto(false)} onCreado={alCrearRol} />}
 
       {modalAbierto && (
         <Dialogo
@@ -286,7 +299,7 @@ export function UsuariosRoles() {
             <div className="campo">
               <label htmlFor="usr-rol">Rol *</label>
               <select id="usr-rol" {...register('rol')}>
-                {ROLES.map(({ rol, etiqueta }) => (
+                {permisosRol.map(({ rol, etiqueta }) => (
                   <option key={rol} value={rol}>
                     {etiqueta}
                   </option>

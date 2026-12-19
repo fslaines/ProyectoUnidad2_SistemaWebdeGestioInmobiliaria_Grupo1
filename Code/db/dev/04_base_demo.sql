@@ -18,6 +18,7 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
+ALTER TABLE IF EXISTS ONLY public.usuario DROP CONSTRAINT IF EXISTS usuario_rol_fkey;
 ALTER TABLE IF EXISTS ONLY public.reserva_informe DROP CONSTRAINT IF EXISTS reserva_informe_informe_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.propiedad DROP CONSTRAINT IF EXISTS propiedad_tipo_renta_fkey;
 ALTER TABLE IF EXISTS ONLY public.propiedad DROP CONSTRAINT IF EXISTS propiedad_propietario_id_fkey;
@@ -173,17 +174,6 @@ CREATE TYPE public.estado_contrato AS ENUM (
 --
 
 CREATE DOMAIN public.id_corto AS character varying(12);
-
-
---
--- Name: rol_usuario; Type: TYPE; Schema: public; Owner: -
---
-
-CREATE TYPE public.rol_usuario AS ENUM (
-    'propietario',
-    'administrador',
-    'asistente'
-);
 
 
 --
@@ -689,7 +679,9 @@ CREATE TABLE public.novedad_mensual (
 --
 
 CREATE TABLE public.permisos_rol (
-    rol public.rol_usuario NOT NULL,
+    rol character varying(40) NOT NULL,
+    etiqueta character varying(40) NOT NULL,
+    sistema boolean DEFAULT false NOT NULL,
     propiedades boolean DEFAULT false NOT NULL,
     contratos boolean DEFAULT false NOT NULL,
     inventario boolean DEFAULT false NOT NULL,
@@ -798,7 +790,7 @@ CREATE TABLE public.usuario (
     nombre character varying(120) NOT NULL,
     email character varying(160) NOT NULL,
     password_hash character varying(255) NOT NULL,
-    rol public.rol_usuario NOT NULL,
+    rol character varying(40) NOT NULL,
     activo boolean DEFAULT true NOT NULL,
     creado_en timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -1106,10 +1098,10 @@ COPY public.novedad_mensual (id, propiedad_id, bien_id, mes, tipo, descripcion, 
 -- Data for Name: permisos_rol; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.permisos_rol (rol, propiedades, contratos, inventario, movimientos, informes, reportes, cierre, usuarios, catalogos) FROM stdin;
-administrador	t	t	t	t	t	t	t	t	t
-propietario	t	t	t	t	t	t	t	f	f
-asistente	f	f	f	t	f	t	t	f	f
+COPY public.permisos_rol (rol, etiqueta, sistema, propiedades, contratos, inventario, movimientos, informes, reportes, cierre, usuarios, catalogos) FROM stdin;
+administrador	Administrador	t	t	t	t	t	t	t	t	t	t
+propietario	Propietario	t	t	t	t	t	t	t	t	f	f
+asistente	Asistente	t	f	f	f	t	f	t	t	f	f
 \.
 
 
@@ -1539,6 +1531,13 @@ CREATE UNIQUE INDEX uq_administrador_cedula ON public.administrador_propiedad US
 
 
 --
+-- Name: uq_rol_etiqueta; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_rol_etiqueta ON public.permisos_rol USING btree (lower(btrim((etiqueta)::text)));
+
+
+--
 -- Name: uq_estado_bien_etiqueta; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1848,6 +1847,14 @@ ALTER TABLE ONLY public.propiedad
 
 ALTER TABLE ONLY public.reserva_informe
     ADD CONSTRAINT reserva_informe_informe_id_fkey FOREIGN KEY (informe_id) REFERENCES public.informe_mensual(id) ON DELETE CASCADE;
+
+
+--
+-- Name: usuario usuario_rol_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.usuario
+    ADD CONSTRAINT usuario_rol_fkey FOREIGN KEY (rol) REFERENCES public.permisos_rol(rol);
 
 
 --

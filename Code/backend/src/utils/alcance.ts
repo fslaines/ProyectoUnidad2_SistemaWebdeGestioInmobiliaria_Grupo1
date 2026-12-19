@@ -4,7 +4,7 @@ import type { UsuarioJwt } from '../middlewares/auth.js'
 import { ErrorHttp } from './ErrorHttp.js'
 
 // Alcance por propietario: cada propietario consulta y opera solo sobre sus inmuebles.
-// El administrador del sistema y los roles de apoyo (asistente) ven el portafolio completo,
+// El administrador del sistema, el asistente y los roles creados por el administrador ven el portafolio completo,
 // siempre sujetos además a la matriz de permisos (requirePermiso).
 
 interface Consultor {

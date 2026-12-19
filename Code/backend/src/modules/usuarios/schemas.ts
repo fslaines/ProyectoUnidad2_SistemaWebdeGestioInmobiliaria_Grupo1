@@ -1,6 +1,5 @@
 import { z } from 'zod'
-
-export const rolSchema = z.enum(['propietario', 'administrador', 'asistente'])
+import { rolSchema } from '../roles/schemas.js'
 
 export const crearUsuarioSchema = z.object({
   nombre: z.string().min(1, 'El nombre es obligatorio'),

@@ -22,7 +22,6 @@ CREATE SEQUENCE seq_movimiento;
 CREATE SEQUENCE seq_historial_movimiento;
 CREATE SEQUENCE seq_cierre_mes;
 
-CREATE TYPE rol_usuario      AS ENUM ('propietario', 'administrador', 'asistente'); -- CR-01
 CREATE TYPE estado_contrato  AS ENUM ('vigente', 'vencido', 'terminado');
 CREATE TYPE tipo_movimiento  AS ENUM ('ingreso', 'egreso');
 CREATE TYPE estado_cierre    AS ENUM ('abierto', 'en_revision', 'cerrado');
@@ -86,19 +85,13 @@ CREATE TABLE catalogo_tipo_novedad (
 
 -- 2. Usuarios y permisos (RF-05, RF-06, RN-10)
 
-CREATE TABLE usuario (
-    id             id_corto PRIMARY KEY DEFAULT nuevo_id('USU', nextval('seq_usuario')),
-    nombre         VARCHAR(120) NOT NULL,
-    email          VARCHAR(160) NOT NULL UNIQUE,
-    password_hash  VARCHAR(255) NOT NULL,
-    rol            rol_usuario  NOT NULL,
-    activo         BOOLEAN      NOT NULL DEFAULT TRUE,
-    creado_en      TIMESTAMPTZ  NOT NULL DEFAULT now()
-);
-
--- Las 9 claves que arma la matriz de PANT-08 y que leen los middlewares requirePermiso/requireAlgunPermiso
+-- Roles y sus permisos: las 9 claves que arma la matriz de PANT-08 y que leen los middlewares
+-- requirePermiso/requireAlgunPermiso. El administrador puede crear roles desde «Usuarios y roles».
+-- sistema = TRUE: rol base (CR-01) con comportamiento propio en la aplicación.
 CREATE TABLE permisos_rol (
-    rol         rol_usuario PRIMARY KEY,
+    rol         VARCHAR(40) PRIMARY KEY,
+    etiqueta    VARCHAR(40) NOT NULL,
+    sistema     BOOLEAN NOT NULL DEFAULT FALSE,
     propiedades BOOLEAN NOT NULL DEFAULT FALSE,
     contratos   BOOLEAN NOT NULL DEFAULT FALSE,
     inventario  BOOLEAN NOT NULL DEFAULT FALSE,
@@ -108,6 +101,18 @@ CREATE TABLE permisos_rol (
     cierre      BOOLEAN NOT NULL DEFAULT FALSE,
     usuarios    BOOLEAN NOT NULL DEFAULT FALSE,
     catalogos   BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE UNIQUE INDEX uq_rol_etiqueta ON permisos_rol (LOWER(BTRIM(etiqueta)));
+
+CREATE TABLE usuario (
+    id             id_corto PRIMARY KEY DEFAULT nuevo_id('USU', nextval('seq_usuario')),
+    nombre         VARCHAR(120) NOT NULL,
+    email          VARCHAR(160) NOT NULL UNIQUE,
+    password_hash  VARCHAR(255) NOT NULL,
+    rol            VARCHAR(40)  NOT NULL REFERENCES permisos_rol(rol),
+    activo         BOOLEAN      NOT NULL DEFAULT TRUE,
+    creado_en      TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
 -- 3. Propiedades y modalidad (RF-01..04, RF-30, RN-07, RN-11, RN-15)
