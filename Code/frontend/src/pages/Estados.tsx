@@ -15,7 +15,7 @@ interface Estado {
   orden: number
   activo: boolean
   sistema: boolean
-  en_uso: number
+  en_uso: number | null
 }
 
 type ListaEstados = Record<Ambito, Estado[]>
@@ -233,7 +233,7 @@ function SeccionEstados({
                     <code>{estado.codigo}</code>
                   </td>
                   <td className="cifra col-secundaria">
-                    {estado.en_uso} {registros}
+                    {estado.en_uso === null ? '—' : `${estado.en_uso} ${registros}`}
                   </td>
                   <td>
                     <span className={`etiqueta ${estado.activo ? 'etiqueta--activo' : 'etiqueta--neutral'}`}>

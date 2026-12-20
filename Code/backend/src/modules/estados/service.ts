@@ -1,11 +1,22 @@
 import { pool } from '../../db.js'
+import type { UsuarioJwt } from '../../middlewares/auth.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { Ambito, CrearEstadoInput, EditarEstadoInput } from './schemas.js'
 
-// Tabla del catálogo y tabla/columna que usan cada estado (para contar cuántos registros lo tienen).
+// Tabla de catálogo y consulta de uso restringida a la cuenta actual.
 const AMBITOS = {
-  propiedad: { tabla: 'catalogo_estado_propiedad', usado: 'propiedad', nombre: 'propiedades' },
-  bien: { tabla: 'catalogo_estado_bien', usado: 'bien_inventario', nombre: 'bienes de inventario' },
+  propiedad: {
+    tabla: 'catalogo_estado_propiedad',
+    uso: 'SELECT COUNT(*)::int FROM propiedad u WHERE u.estado = e.codigo AND u.cuenta_id = $1',
+    nombre: 'propiedades',
+  },
+  bien: {
+    tabla: 'catalogo_estado_bien',
+    uso: `SELECT COUNT(*)::int FROM bien_inventario u
+          JOIN propiedad p ON p.id = u.propiedad_id
+          WHERE u.estado = e.codigo AND p.cuenta_id = $1`,
+    nombre: 'bienes',
+  },
 } as const
 
 export interface Estado {
@@ -14,22 +25,26 @@ export interface Estado {
   orden: number
   activo: boolean
   sistema: boolean
-  en_uso: number
+  en_uso: number | null
 }
 
-async function listarAmbito(ambito: Ambito) {
-  const { tabla, usado } = AMBITOS[ambito]
+async function listarAmbito(ambito: Ambito, cuentaId: string | null) {
+  const { tabla, uso } = AMBITOS[ambito]
+  const enUso = cuentaId ? `(${uso})` : 'NULL::int'
   const { rows } = await pool.query(
-    `SELECT e.codigo, e.etiqueta, e.orden, e.activo, e.sistema,
-            (SELECT COUNT(*)::int FROM ${usado} u WHERE u.estado = e.codigo) AS en_uso
+    `SELECT e.codigo, e.etiqueta, e.orden, e.activo, e.sistema, ${enUso} AS en_uso
      FROM ${tabla} e
      ORDER BY e.orden, e.etiqueta`,
+    cuentaId ? [cuentaId] : [],
   )
   return rows as Estado[]
 }
 
-export async function listarEstados() {
-  const [propiedad, bien] = await Promise.all([listarAmbito('propiedad'), listarAmbito('bien')])
+export async function listarEstados(usuario: UsuarioJwt) {
+  const [propiedad, bien] = await Promise.all([
+    listarAmbito('propiedad', usuario.cuentaId),
+    listarAmbito('bien', usuario.cuentaId),
+  ])
   return { propiedad, bien }
 }
 
@@ -77,7 +92,7 @@ export async function crearEstado(ambito: Ambito, datos: CrearEstadoInput) {
   }
 }
 
-export async function editarEstado(ambito: Ambito, codigo: string, datos: EditarEstadoInput) {
+export async function editarEstado(ambito: Ambito, codigo: string, datos: EditarEstadoInput, usuario: UsuarioJwt) {
   const { tabla } = AMBITOS[ambito]
   const { rows: actuales } = await pool.query(`SELECT sistema FROM ${tabla} WHERE codigo = $1`, [codigo])
   if (!actuales[0]) throw new ErrorHttp(404, 'no_encontrado', 'Estado no encontrado')
@@ -99,7 +114,7 @@ export async function editarEstado(ambito: Ambito, codigo: string, datos: Editar
   } catch (error) {
     throw errorDuplicado(error)
   }
-  const lista = await listarAmbito(ambito)
+  const lista = await listarAmbito(ambito, usuario.cuentaId)
   return lista.find((estado) => estado.codigo === codigo)!
 }
 

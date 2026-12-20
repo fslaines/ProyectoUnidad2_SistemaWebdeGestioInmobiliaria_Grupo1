@@ -47,8 +47,13 @@ export async function iniciarSesion(email: string, clave: string, captcha: strin
   revisarBloqueo(email)
 
   const { rows } = await pool.query(
-    `SELECT u.id, u.nombre, u.password_hash, u.rol, r.etiqueta AS rol_nombre, u.activo
-     FROM usuario u JOIN permisos_rol r ON r.rol = u.rol WHERE u.email = $1`,
+    `SELECT u.id, u.nombre, u.password_hash, u.rol::text AS rol, r.etiqueta AS rol_nombre, u.activo,
+            uc.cuenta_id, c.activa AS cuenta_activa
+     FROM usuario u
+     JOIN permisos_rol r ON r.rol = u.rol
+     LEFT JOIN usuario_cuenta uc ON uc.usuario_id = u.id
+     LEFT JOIN cuenta c ON c.id = uc.cuenta_id
+     WHERE u.email = $1`,
     [email],
   )
   const usuario = rows[0]
@@ -62,6 +67,9 @@ export async function iniciarSesion(email: string, clave: string, captcha: strin
   if (!usuario.activo) {
     throw new ErrorHttp(403, 'usuario_inactivo', 'El usuario está inactivo')
   }
+  if (usuario.rol !== 'administrador' && (!usuario.cuenta_id || !usuario.cuenta_activa)) {
+    throw new ErrorHttp(403, 'cuenta_inactiva', 'La cuenta no tiene acceso activo')
+  }
 
   const coincide = await bcrypt.compare(clave, usuario.password_hash)
   if (!coincide) {
@@ -72,14 +80,15 @@ export async function iniciarSesion(email: string, clave: string, captcha: strin
   intentosFallidos.delete(email)
 
   const token = jwt.sign(
-    { sub: usuario.id, rol: usuario.rol },
+    { sub: usuario.id },
     env.JWT_SECRET,
     { expiresIn: env.JWT_EXPIRA_EN } as SignOptions,
   )
-  const permisos = await obtenerPermisos(usuario.rol)
+  const permisos = await obtenerPermisos(usuario.rol, usuario.id)
 
   return {
     token,
+    id: usuario.id as string,
     nombre: usuario.nombre as string,
     rol: usuario.rol as string,
     rol_nombre: usuario.rol_nombre as string,
@@ -89,8 +98,13 @@ export async function iniciarSesion(email: string, clave: string, captcha: strin
 
 export async function obtenerSesion(usuarioId: string) {
   const { rows } = await pool.query(
-    `SELECT u.nombre, u.rol, r.etiqueta AS rol_nombre, u.activo
-     FROM usuario u JOIN permisos_rol r ON r.rol = u.rol WHERE u.id = $1`,
+    `SELECT u.id, u.nombre, u.rol::text AS rol, r.etiqueta AS rol_nombre, u.activo,
+            uc.cuenta_id, c.activa AS cuenta_activa
+     FROM usuario u
+     JOIN permisos_rol r ON r.rol = u.rol
+     LEFT JOIN usuario_cuenta uc ON uc.usuario_id = u.id
+     LEFT JOIN cuenta c ON c.id = uc.cuenta_id
+     WHERE u.id = $1`,
     [usuarioId],
   )
   const usuario = rows[0]
@@ -98,7 +112,16 @@ export async function obtenerSesion(usuarioId: string) {
   if (!usuario || !usuario.activo) {
     throw new ErrorHttp(401, 'no_autenticado', 'La sesión ya no es válida')
   }
+  if (usuario.rol !== 'administrador' && (!usuario.cuenta_id || !usuario.cuenta_activa)) {
+    throw new ErrorHttp(403, 'cuenta_inactiva', 'La cuenta no tiene acceso activo')
+  }
 
-  const permisos = await obtenerPermisos(usuario.rol)
-  return { nombre: usuario.nombre as string, rol: usuario.rol as string, rol_nombre: usuario.rol_nombre as string, permisos }
+  const permisos = await obtenerPermisos(usuario.rol, usuarioId)
+  return {
+    id: usuario.id as string,
+    nombre: usuario.nombre as string,
+    rol: usuario.rol as string,
+    rol_nombre: usuario.rol_nombre as string,
+    permisos,
+  }
 }

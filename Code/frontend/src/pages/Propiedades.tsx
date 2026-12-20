@@ -64,7 +64,7 @@ const esquemaPredio = z
   .max(30, 'El número de predio admite hasta 30 caracteres')
   .regex(/^[A-Za-z0-9][A-Za-z0-9.\-/ ]*$/, 'Usa solo letras, números, guiones, puntos o barras')
 
-// El administrador del sistema elige el dueño; para un propietario el servidor usa su sesión.
+// El propietario y el administrador de plataforma eligen el dueño de su propia cartera.
 function crearEsquemaPropiedad(elegirPropietario: boolean) {
   return z
     .object({
@@ -215,7 +215,7 @@ export function Propiedades() {
   const alertas = useConsulta(() => api.get<AlertaContrato[]>('/alertas/contratos').then((r) => r.data), [], {
     activa: puedeRegistrarContratos,
   })
-  // Un propietario registra a su nombre; el administrador del sistema (u otro rol autorizado) elige el dueño.
+  // El propietario registra a su nombre; los demás roles autorizados eligen el dueño de su cuenta.
   const sesionEsPropietario = sesion?.rol === 'propietario'
   const [modalAltaAbierto, setModalAltaAbierto] = useState(false)
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)

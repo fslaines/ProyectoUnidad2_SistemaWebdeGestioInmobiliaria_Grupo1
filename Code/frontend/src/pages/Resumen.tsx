@@ -41,6 +41,11 @@ interface UsuarioEquipo {
   activo: boolean
 }
 
+interface PaginaEquipo {
+  usuarios: UsuarioEquipo[]
+  total: number
+}
+
 const ETIQUETA_CIERRE = {
   abierto: { clase: 'etiqueta--info', texto: 'Abierto' },
   en_revision: { clase: 'etiqueta--advertencia', texto: 'En revisión' },
@@ -83,7 +88,11 @@ export function Resumen() {
   const cierre = useConsulta(() => api.get<FilaCierre[]>('/cierre', { params: { mes } }).then((r) => r.data), [mes], {
     activa: permisos.cierre,
   })
-  const equipo = useConsulta(() => api.get<UsuarioEquipo[]>('/usuarios').then((r) => r.data), [], { activa: permisos.usuarios })
+  const equipo = useConsulta(
+    () => api.get<PaginaEquipo>('/usuarios', { params: { pagina: 1, por_pagina: 10 } }).then((r) => r.data),
+    [],
+    { activa: permisos.usuarios },
+  )
 
   const libres = propiedades.datos?.filter((p) => p.estado === 'libre').length
   const total = propiedades.datos?.length
@@ -317,10 +326,10 @@ export function Resumen() {
             <section className="panel" aria-labelledby="resumen-equipo">
               <div className="panel__encabezado">
                 <h2 id="resumen-equipo">Equipo</h2>
-                <Link to="/usuarios">Ver todos ({equipo.datos.length})</Link>
+                <Link to="/usuarios">Ver todos ({equipo.datos.total})</Link>
               </div>
               <ul className="lista-tarjeta">
-                {equipo.datos.slice(0, FILAS_TARJETA).map((usuario) => (
+                {equipo.datos.usuarios.slice(0, FILAS_TARJETA).map((usuario) => (
                   <li key={usuario.id}>
                     <span className="avatar" aria-hidden="true">
                       {iniciales(usuario.nombre)}

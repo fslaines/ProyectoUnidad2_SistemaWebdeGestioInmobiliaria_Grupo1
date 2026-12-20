@@ -48,10 +48,10 @@ INSERT INTO catalogo_tipo_novedad (codigo, etiqueta, orden) VALUES
     ('reposicion', 'Reposición', 2);
 
 -- Matriz de permisos (PANT-08): RF-06 / RN-10
--- administrador: ve y administra todo, incluida la gestión de usuarios y catálogos.
--- propietario: todo lo operativo sobre sus propiedades, sin administrar usuarios ni catálogos.
+-- administrador: administra la plataforma y opera únicamente su cartera interna aislada.
+-- propietario: todo lo operativo sobre sus propiedades y sus asistentes, sin administrar catálogos.
 -- asistente/contador: solo movimientos, reportes y cierre de mes (no contratos, no usuarios).
 INSERT INTO permisos_rol (rol, etiqueta, sistema, propiedades, contratos, inventario, movimientos, informes, reportes, cierre, usuarios, catalogos) VALUES
-    ('administrador', 'Administrador', TRUE, TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE),
-    ('propietario',   'Propietario',   TRUE, TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  FALSE, FALSE),
+    ('administrador', 'Administrador', TRUE, TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE, TRUE),
+    ('propietario',   'Propietario',   TRUE, TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  FALSE),
     ('asistente',     'Asistente',     TRUE, FALSE, FALSE, FALSE, TRUE,  FALSE, TRUE,  TRUE,  FALSE, FALSE);

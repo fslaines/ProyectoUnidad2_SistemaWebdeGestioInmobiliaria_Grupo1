@@ -1,6 +1,6 @@
 import { pool } from '../../db.js'
 import type { UsuarioJwt } from '../../middlewares/auth.js'
-import { filtrarPorPropietario } from '../../utils/alcance.js'
+import { filtrarPorCuenta } from '../../utils/alcance.js'
 import type { CrearNovedadInput, FiltrosNovedadInput } from './schemas.js'
 
 export async function listarNovedades(filtros: FiltrosNovedadInput, usuario: UsuarioJwt) {
@@ -12,7 +12,7 @@ export async function listarNovedades(filtros: FiltrosNovedadInput, usuario: Usu
     condiciones.push(`propiedad_id = $${i++}`)
     valores.push(filtros.propiedad_id)
   }
-  filtrarPorPropietario(usuario, 'propiedad_id', condiciones, valores)
+  filtrarPorCuenta(usuario, 'propiedad_id', condiciones, valores)
   const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
 
   const { rows } = await pool.query(`SELECT * FROM novedad_mensual ${where} ORDER BY mes DESC`, valores)

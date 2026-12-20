@@ -17,6 +17,7 @@ export interface Permisos {
 export type Rol = string
 
 export interface Sesion {
+  id: string
   nombre: string
   rol: Rol
   rol_nombre: string
@@ -62,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function iniciarSesion(email: string, clave: string, captcha: string) {
     const { data } = await api.post('/auth/login', { email, clave, captcha })
     sessionStorage.setItem('token', data.token)
-    const nueva: Sesion = { nombre: data.nombre, rol: data.rol, rol_nombre: data.rol_nombre, permisos: data.permisos }
+    const nueva: Sesion = { id: data.id, nombre: data.nombre, rol: data.rol, rol_nombre: data.rol_nombre, permisos: data.permisos }
     setSesion(nueva)
     return nueva
   }

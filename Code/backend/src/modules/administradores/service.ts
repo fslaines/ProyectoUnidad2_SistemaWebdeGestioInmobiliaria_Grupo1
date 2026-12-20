@@ -1,6 +1,6 @@
 import { pool } from '../../db.js'
 import type { UsuarioJwt } from '../../middlewares/auth.js'
-import { propietarioDeSesion } from '../../utils/alcance.js'
+import { obtenerPropietarioDeCuenta } from '../../utils/alcance.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { CrearAdministradorInput } from './schemas.js'
 
@@ -17,21 +17,11 @@ const COLUMNAS = `a.id, COALESCE(u.nombre, a.nombre) AS nombre, a.cedula, a.tele
 
 // El propietario de la sesión solo opera sobre su directorio; el resto de roles indica de qué dueño.
 async function resolverPropietario(usuario: UsuarioJwt, solicitado: string | undefined) {
-  const propio = propietarioDeSesion(usuario)
-  if (propio) {
-    if (solicitado && solicitado !== propio) {
-      throw new ErrorHttp(403, 'propietario_ajeno', 'Solo puedes consultar los administradores de tus propiedades')
-    }
-    return propio
+  const propietarioId = await obtenerPropietarioDeCuenta(usuario)
+  if (solicitado && solicitado !== propietarioId) {
+    throw new ErrorHttp(403, 'propietario_ajeno', 'Solo puedes consultar los administradores de tu cuenta')
   }
-  if (!solicitado) {
-    throw new ErrorHttp(400, 'datos_invalidos', 'Primero elige el propietario del inmueble', {
-      propietario_id: 'Primero elige el propietario del inmueble',
-    })
-  }
-  const { rows } = await pool.query(`SELECT id FROM usuario WHERE id = $1 AND rol = 'propietario'`, [solicitado])
-  if (!rows[0]) throw new ErrorHttp(404, 'no_encontrado', 'Propietario no encontrado')
-  return solicitado
+  return propietarioId
 }
 
 // Entrada del propio dueño en su directorio (idempotente).
