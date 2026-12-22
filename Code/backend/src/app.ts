@@ -1,9 +1,12 @@
 import express from 'express'
 import { pool } from './db.js'
 import { manejadorErrores, noEncontrado } from './middlewares/errores.js'
+import { requireAuth } from './middlewares/auth.js'
+import { requireCuenta } from './middlewares/permiso.js'
 import { rutasAdministradores } from './modules/administradores/routes.js'
 import { rutasAuth } from './modules/auth/routes.js'
 import { rutasCatalogos } from './modules/catalogos/routes.js'
+import { rutasCuentas } from './modules/cuentas/routes.js'
 import { rutasCierre } from './modules/cierre/routes.js'
 import { rutasEstados } from './modules/estados/routes.js'
 import { rutasAlertas, rutasContratos } from './modules/contratos/routes.js'
@@ -35,6 +38,23 @@ app.get('/api/salud', async (_req, res) => {
 })
 
 app.use('/api/auth', rutasAuth)
+app.use(
+  [
+    '/api/propiedades',
+    '/api/administradores',
+    '/api/contratos',
+    '/api/alertas',
+    '/api/inventario',
+    '/api/movimientos',
+    '/api/informes',
+    '/api/novedades',
+    '/api/reportes',
+    '/api/cierre',
+  ],
+  requireAuth,
+  requireCuenta(),
+)
+app.use('/api/cuentas', rutasCuentas)
 app.use('/api/usuarios', rutasUsuarios)
 app.use('/api/roles', rutasRoles)
 app.use('/api/catalogos', rutasCatalogos)

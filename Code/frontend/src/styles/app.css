@@ -1258,6 +1258,10 @@ table.tabla tbody tr:hover {
   color: var(--color-texto-suave);
 }
 
+.paginador--usuarios {
+  flex-wrap: wrap;
+}
+
 /* Móvil: nombre, estado y modalidad primero; el resto se oculta y las acciones van a un menú. */
 @media (max-width: 720px) {
   .tabla--responsiva .col-secundaria {

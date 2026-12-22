@@ -57,6 +57,7 @@ const opciones = grupos.flatMap((grupo) => grupo.opciones)
 
 // Pantalla de entrada según el rol: el asistente empieza por su módulo operativo.
 export function rutaInicial(sesion: Sesion) {
+  if (sesion.rol === 'administrador' && sesion.permisos.usuarios) return '/usuarios'
   if (sesion.rol === 'asistente' && sesion.permisos.movimientos) return '/movimientos'
   return opciones.find((opcion) => sesion.permisos[opcion.permiso])?.ruta ?? null
 }

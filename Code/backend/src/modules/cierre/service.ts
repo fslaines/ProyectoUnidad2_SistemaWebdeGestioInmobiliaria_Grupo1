@@ -1,6 +1,6 @@
 import { pool, withTransaction } from '../../db.js'
 import type { UsuarioJwt } from '../../middlewares/auth.js'
-import { filtrarPorPropietario } from '../../utils/alcance.js'
+import { filtrarPorCuenta } from '../../utils/alcance.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import type { FiltrosCierreInput } from './schemas.js'
 
@@ -14,7 +14,7 @@ export async function listarEstadoCierre(filtros: FiltrosCierreInput, usuario: U
     condiciones.push(`p.id = $${i++}`)
     valores.push(filtros.propiedad_id)
   }
-  filtrarPorPropietario(usuario, 'p.id', condiciones, valores)
+  filtrarPorCuenta(usuario, 'p.id', condiciones, valores)
 
   const { rows } = await pool.query(
     `SELECT p.id AS propiedad_id, p.nombre AS propiedad_nombre,

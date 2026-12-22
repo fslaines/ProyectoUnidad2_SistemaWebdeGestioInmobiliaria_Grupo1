@@ -1,7 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { pool, withTransaction } from '../../db.js'
 import type { UsuarioJwt } from '../../middlewares/auth.js'
-import { asegurarAccesoPropiedad, asegurarAccesoRegistro, asegurarPropiedadActiva, filtrarPorPropietario, propietarioDeSesion } from '../../utils/alcance.js'
+import {
+  asegurarAccesoPropiedad,
+  asegurarAccesoRegistro,
+  asegurarPropiedadActiva,
+  filtrarPorCuenta,
+  obtenerPropietarioDeCuenta,
+} from '../../utils/alcance.js'
 import { asegurarPdfValido, guardarPdf, rutaCompleta } from '../../utils/archivosPdf.js'
 import { ErrorHttp } from '../../utils/ErrorHttp.js'
 import { asegurarAdministradorDePropietario } from '../administradores/service.js'
@@ -60,7 +66,7 @@ export async function listarContratos(filtros: FiltrosContratoInput, usuario: Us
     valores.push(filtros.propiedad_id)
     condiciones.push(`c.propiedad_id = $${valores.length}`)
   }
-  filtrarPorPropietario(usuario, 'c.propiedad_id', condiciones, valores)
+  filtrarPorCuenta(usuario, 'c.propiedad_id', condiciones, valores)
   const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''
 
   const { rows } = await pool.query(`${SELECT_CONTRATO} ${where} ORDER BY c.creado_en DESC`, valores)
@@ -116,7 +122,7 @@ export async function leerDatosPdf(archivo: Buffer, contexto: LeerPdfInput, usua
   const frase = ` ${soloPalabras(texto)} `
   const condiciones = ['p.activa']
   const valores: unknown[] = []
-  filtrarPorPropietario(usuario, 'p.id', condiciones, valores)
+  filtrarPorCuenta(usuario, 'p.id', condiciones, valores)
   const { rows: propiedades } = await pool.query(
     `SELECT p.id, p.propietario_id, p.nombre, p.predio, p.ubicacion, p.estado FROM propiedad p WHERE ${condiciones.join(' AND ')}`,
     valores,
@@ -131,10 +137,11 @@ export async function leerDatosPdf(archivo: Buffer, contexto: LeerPdfInput, usua
   const propiedad = mencionaElegida ? elegida : halladas.length === 1 ? halladas[0] : undefined
 
   // El dueño no se propone como administrador: su nombre consta en todo contrato.
-  const propietarioId = propietarioDeSesion(usuario) ?? (propiedad ?? elegida)?.propietario_id ?? contexto.propietario_id
-  const { rows: administradores } = propietarioId
-    ? await pool.query('SELECT id, nombre FROM administrador_propiedad WHERE propietario_id = $1 AND usuario_id IS NULL', [propietarioId])
-    : { rows: [] }
+  const propietarioId = await obtenerPropietarioDeCuenta(usuario)
+  const { rows: administradores } = await pool.query(
+    'SELECT id, nombre FROM administrador_propiedad WHERE propietario_id = $1 AND usuario_id IS NULL',
+    [propietarioId],
+  )
   const palabras = new Set(frase.trim().split(' '))
   const mencionados = administradores.filter((a) => contieneNombre(palabras, a.nombre))
 
@@ -348,7 +355,7 @@ export async function listarAlertasContratos(usuario: UsuarioJwt) {
     '(c.fecha_vencimiento - c.dias_aviso) <= CURRENT_DATE',
   ]
   const valores: unknown[] = []
-  filtrarPorPropietario(usuario, 'c.propiedad_id', condiciones, valores)
+  filtrarPorCuenta(usuario, 'c.propiedad_id', condiciones, valores)
 
   const { rows } = await pool.query(
     `SELECT c.*, p.nombre AS propiedad_nombre
